@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useI18n } from '../i18n';
-import { useAuth } from '../lib/auth';
+import { SessionBanner } from '../components/Header';
 import { Panel } from './Panel';
 import { FilePicker } from './FilePicker';
 import type { ViewerApi } from './PdfViewer';
@@ -22,7 +22,6 @@ function useIsMobile() {
 
 export default function ViewerPage() {
   const { t } = useI18n();
-  const { isAdmin } = useAuth();
   const [params, setParams] = useSearchParams();
   const left = params.get('izq');
   const right = params.get('der');
@@ -114,7 +113,7 @@ export default function ViewerPage() {
   };
 
   const panel = (s: Side) => (
-    <Panel key={s} ref={apis[s]} side={s} fileId={params.get(KEYS[s][0]) || null} page={initialPages.current[s]}
+    <Panel key={s} ref={apis[s]} side={s} fileRef={params.get(KEYS[s][0]) || null} page={initialPages.current[s]}
       active={split && active === s} onActivate={() => setActive(s)} onPageChange={setPage(s)} onScroll={onScroll(s)}
       onChangeFile={() => setPicker(s)} onClose={split ? () => close(s) : undefined} />
   );
@@ -122,7 +121,7 @@ export default function ViewerPage() {
   return (
     <div className="flex h-dvh flex-col">
       <div role="toolbar" aria-label={t.viewer} className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-3 py-1.5 dark:border-slate-700">
-        <Link to={isAdmin ? '/admin' : '/'} className="btn-ghost">← {t.back}</Link>
+        <Link to={/(drive|local):/.test(params.toString().replace(/%3A/gi, ':')) ? '/biblioteca' : '/'} className="btn-ghost">← {t.back}</Link>
         <span className="font-serif text-lg">{t.appName}</span>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <button className="btn" aria-pressed={split} onClick={toggleSplit} title={t.splitToggle}>◫ <span className="hidden sm:inline">{t.splitToggle}</span></button>
@@ -135,6 +134,7 @@ export default function ViewerPage() {
           </>}
         </div>
       </div>
+      <SessionBanner />
       <p className="sr-only">{t.shortcuts}</p>
       {!left && !split ? (
         <div className="flex flex-1 items-center justify-center"><button className="btn-primary" onClick={() => setPicker('left')}>{t.chooseFile}</button></div>

@@ -1,57 +1,49 @@
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
-import { fileUrl } from '../lib/data';
-import { formatSize, kindOf, type LibFile } from '../lib/types';
+import { formatSize, type Entry } from '../lib/types';
 
-/** Miniatura con carga diferida: pide la URL solo cuando la tarjeta entra en pantalla. */
-export function Thumb({ f, className = '' }: { f: LibFile; className?: string }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [src, setSrc] = useState<string | null>(null);
-  useEffect(() => {
-    if (!f.thumbPath || !ref.current) return;
-    const io = new IntersectionObserver(([e]) => {
-      if (e.isIntersecting) { io.disconnect(); fileUrl(f.thumbPath!).then(setSrc).catch(() => {}); }
-    }, { rootMargin: '300px' });
-    io.observe(ref.current);
-    return () => io.disconnect();
-  }, [f.thumbPath]);
-  const ext = f.fileName.split('.').pop()?.toUpperCase();
+export function Thumb({ e, className = '' }: { e: Pick<Entry, 'name' | 'thumb' | 'isFolder'>; className?: string }) {
+  const [failed, setFailed] = useState(false);
+  const ext = e.isFolder ? '📁' : e.name.includes('.') ? e.name.split('.').pop()?.toUpperCase().slice(0, 5) : '•';
   return (
-    <div ref={ref} className={`flex items-center justify-center overflow-hidden bg-slate-100 dark:bg-slate-800 ${className}`}>
-      {src ? <img src={src} alt="" loading="lazy" className="h-full w-full object-cover object-top" />
+    <div className={`flex items-center justify-center overflow-hidden bg-slate-100 dark:bg-slate-800 ${className}`}>
+      {e.thumb && !failed
+        ? <img src={e.thumb} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} className="h-full w-full object-cover object-top" />
         : <span className="text-xs font-semibold text-slate-500 dark:text-slate-400" aria-hidden>{ext}</span>}
     </div>
   );
 }
 
-export interface Action { label: string; onClick: () => void; danger?: boolean }
+export interface Action { label: string; onClick?: () => void; href?: string }
 
 export function ActionMenu({ actions, label }: { actions: Action[]; label: string }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
-    const h = (e: Event) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
+    const h = (ev: Event) => { if (!root.current?.contains(ev.target as Node)) setOpen(false); };
     document.addEventListener('pointerdown', h);
-    root.current?.querySelector<HTMLButtonElement>('[role=menuitem]')?.focus();
+    root.current?.querySelector<HTMLElement>('[role=menuitem]')?.focus();
     return () => document.removeEventListener('pointerdown', h);
   }, [open]);
-  const onKey = (e: React.KeyboardEvent) => {
-    const items = [...(root.current?.querySelectorAll<HTMLButtonElement>('[role=menuitem]') || [])];
-    const i = items.indexOf(document.activeElement as HTMLButtonElement);
-    if (e.key === 'Escape') { setOpen(false); root.current?.querySelector<HTMLButtonElement>('button')?.focus(); }
-    if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length]?.focus(); }
-    if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length]?.focus(); }
+  const onKey = (ev: React.KeyboardEvent) => {
+    const items = [...(root.current?.querySelectorAll<HTMLElement>('[role=menuitem]') || [])];
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    if (ev.key === 'Escape') { setOpen(false); root.current?.querySelector<HTMLButtonElement>('button')?.focus(); }
+    if (ev.key === 'ArrowDown') { ev.preventDefault(); items[(i + 1) % items.length]?.focus(); }
+    if (ev.key === 'ArrowUp') { ev.preventDefault(); items[(i - 1 + items.length) % items.length]?.focus(); }
   };
+  const cls = 'block w-full px-3 py-1.5 text-left text-sm hover:bg-slate-100 focus:bg-slate-100 dark:hover:bg-slate-800 dark:focus:bg-slate-800';
   return (
     <div ref={root} className="relative" onKeyDown={onKey}>
       <button className="btn-ghost" aria-haspopup="menu" aria-expanded={open} aria-label={label} title={label} onClick={() => setOpen(!open)}>⋯</button>
       {open && (
-        <ul role="menu" className="absolute right-0 z-20 mt-1 w-60 rounded-md border border-slate-200 bg-white py-1 shadow-lg dark:border-slate-700 dark:bg-slate-900">
+        <ul role="menu" className="absolute right-0 z-20 mt-1 w-56 rounded-md border border-slate-200 bg-white py-1 shadow-lg dark:border-slate-700 dark:bg-slate-900">
           {actions.map((a) => (
             <li key={a.label} role="none">
-              <button role="menuitem" className={`block w-full px-3 py-1.5 text-left text-sm hover:bg-slate-100 focus:bg-slate-100 dark:hover:bg-slate-800 dark:focus:bg-slate-800 ${a.danger ? 'text-red-700 dark:text-red-300' : ''}`}
-                onClick={() => { setOpen(false); a.onClick(); }}>{a.label}</button>
+              {a.href
+                ? <a role="menuitem" href={a.href} target="_blank" rel="noreferrer" className={cls} onClick={() => setOpen(false)}>{a.label} ↗</a>
+                : <button role="menuitem" className={cls} onClick={() => { setOpen(false); a.onClick?.(); }}>{a.label}</button>}
             </li>
           ))}
         </ul>
@@ -60,44 +52,39 @@ export function ActionMenu({ actions, label }: { actions: Action[]; label: strin
   );
 }
 
-interface CardProps { f: LibFile; selected: boolean; onToggle: () => void; onOpen: () => void; actions: Action[]; favorite: boolean }
+interface CardProps { e: Entry; onOpen: () => void; actions: Action[]; favorite: boolean; context?: string }
+const date = (s?: string) => (s ? new Date(s).toLocaleDateString() : '');
 
-export function FileCard({ f, selected, onToggle, onOpen, actions, favorite }: CardProps) {
+export function FileCard({ e, onOpen, actions, favorite, context }: CardProps) {
   const { t } = useI18n();
   return (
-    <li className={`group relative flex flex-col rounded-lg border bg-white dark:bg-slate-900 ${selected ? 'border-blue-600 ring-2 ring-blue-600/40 dark:border-blue-300' : 'border-slate-200 dark:border-slate-700'}`}
-      draggable onDragStart={(e) => e.dataTransfer.setData('application/x-lib-files', JSON.stringify([f.id]))}>
-      <button onClick={onOpen} className="block" aria-label={`${t.open}: ${f.title}`}><Thumb f={f} className="aspect-[3/4] w-full rounded-t-lg" /></button>
+    <li className="group relative flex flex-col rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900" data-entry={e.id}>
+      <button onClick={onOpen} className="block" aria-label={`${t.open}: ${e.name}`}><Thumb e={e} className="aspect-[3/4] w-full rounded-t-lg" /></button>
       <div className="flex items-start gap-1 p-2">
-        <input type="checkbox" className="mt-1" checked={selected} onChange={onToggle} aria-label={`${f.title}`} />
         <div className="min-w-0 flex-1">
-          <p className="line-clamp-2 font-serif text-sm font-semibold leading-snug" title={f.title}>{favorite ? '★ ' : ''}{f.title}</p>
-          <p className="truncate text-xs text-slate-600 dark:text-slate-300">{f.authors.join(', ') || '—'}{f.year ? ` · ${f.year}` : ''}</p>
-          <p className="text-xs text-slate-600 dark:text-slate-400">{formatSize(f.size)}{f.pages ? ` · ${f.pages} p.` : ''} · {f.visibility === 'public' ? `🌐 ${t.public}` : `🔒 ${t.private}`}</p>
+          <p className="line-clamp-2 break-words font-serif text-sm font-semibold leading-snug" title={e.name}>{favorite ? '★ ' : ''}{e.name}</p>
+          <p className="truncate text-xs text-slate-600 dark:text-slate-400">{e.isFolder ? '' : `${formatSize(e.size)} · `}{date(e.modified)}</p>
+          {context && <p className="truncate text-xs text-slate-500">{context}</p>}
         </div>
-        <ActionMenu actions={actions} label={`${t.actions}: ${f.title}`} />
+        <ActionMenu actions={actions} label={`${t.actions}: ${e.name}`} />
       </div>
     </li>
   );
 }
 
-export function FileRow({ f, selected, onToggle, onOpen, actions, favorite }: CardProps) {
+export function FileRow({ e, onOpen, actions, favorite, context }: CardProps) {
   const { t } = useI18n();
   return (
-    <tr className={`border-b border-slate-200 dark:border-slate-800 ${selected ? 'bg-blue-50 dark:bg-blue-950/40' : ''}`}
-      draggable onDragStart={(e) => e.dataTransfer.setData('application/x-lib-files', JSON.stringify([f.id]))}>
-      <td className="p-2"><input type="checkbox" checked={selected} onChange={onToggle} aria-label={f.title} /></td>
-      <td className="p-2"><Thumb f={f} className="h-12 w-9 rounded" /></td>
-      <td className="p-2"><button className="text-left font-serif font-semibold hover:underline" onClick={onOpen}>{favorite ? '★ ' : ''}{f.title}</button>
-        <div className="text-xs text-slate-600 dark:text-slate-400">{f.tags.join(' · ')}</div></td>
-      <td className="hidden p-2 text-sm md:table-cell">{f.authors.join(', ')}</td>
-      <td className="hidden p-2 text-sm sm:table-cell">{f.year ?? ''}</td>
-      <td className="hidden p-2 text-sm lg:table-cell">{f.language}</td>
-      <td className="hidden p-2 text-sm lg:table-cell">{f.uploadedAt?.toDate().toLocaleDateString() ?? ''}</td>
-      <td className="p-2 text-sm tabular-nums">{formatSize(f.size)}</td>
-      <td className="p-2 text-sm">{f.visibility === 'public' ? `🌐 ${t.public}` : `🔒 ${t.private}`}</td>
-      <td className="p-2"><ActionMenu actions={actions} label={`${t.actions}: ${f.title}`} /></td>
+    <tr className="border-b border-slate-200 dark:border-slate-800" data-entry={e.id}>
+      <td className="p-2"><Thumb e={e} className="h-12 w-9 rounded" /></td>
+      <td className="p-2">
+        <button className="text-left font-serif font-semibold hover:underline" onClick={onOpen} aria-label={`${t.open}: ${e.name}`}>{favorite ? '★ ' : ''}{e.name}</button>
+        {context && <div className="text-xs text-slate-500">{context}</div>}
+      </td>
+      <td className="hidden p-2 text-sm text-slate-600 dark:text-slate-400 sm:table-cell">{e.isFolder ? '—' : e.mime.split('/').pop()?.replace('vnd.google-apps.', '')}</td>
+      <td className="hidden p-2 text-sm md:table-cell">{date(e.modified)}</td>
+      <td className="p-2 text-sm tabular-nums">{e.isFolder ? '' : formatSize(e.size)}</td>
+      <td className="p-2"><ActionMenu actions={actions} label={`${t.actions}: ${e.name}`} /></td>
     </tr>
   );
 }
-export { kindOf };

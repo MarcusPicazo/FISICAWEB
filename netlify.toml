@@ -5,13 +5,32 @@
 [build.environment]
   NODE_VERSION = "22"
 
-# SPA: todas las rutas (/admin, /ver, ...) sirven index.html
-[[redirects]]
-  from = "/*"
-  to = "/index.html"
-  status = 200
+# Artículos públicos: caché de 1 hora en el navegador y revalidación en la CDN de Netlify.
+[[headers]]
+  for = "/research/*"
+  [headers.values]
+    Cache-Control = "public, max-age=3600, must-revalidate"
+    Access-Control-Allow-Origin = "*"
 
+[[headers]]
+  for = "/research/research.json"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+[[headers]]
+  for = "/research/citations.bib"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+# Archivos de Vite con hash en el nombre: inmutables.
 [[headers]]
   for = "/assets/*"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
+
+# SPA: todas las rutas (/biblioteca, /ver, ...) sirven index.html.
+# Netlify sirve primero los archivos que existen (p. ej. /research/...), así que no los tapa.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

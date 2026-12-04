@@ -1,14 +1,16 @@
 import { forwardRef, useEffect, useRef, useState } from 'react';
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
-import { downloadFile, fileUrl, getFile, loadProgress, pushRecent, saveProgress } from '../lib/data';
-import { kindOf, type LibFile } from '../lib/types';
-import { useAuth } from '../lib/auth';
+import { Link } from 'react-router-dom';
 import { useI18n } from '../i18n';
-import { PdfViewer, type ViewerApi } from './PdfViewer';
+import { AuthNeeded, useAuth } from '../lib/google';
+import { NeedsLocalFolder, downloadView, resolveRef, type ViewFile } from '../lib/resolve';
+import { isFavorite, loadProgress, pushRecent, saveProgress, toggleFavorite } from '../lib/store';
+import { parseRef } from '../lib/types';
+import { PdfViewer, type PdfSource, type ViewerApi } from './PdfViewer';
 
 interface Props {
-  fileId: string | null;
+  fileRef: string | null;
   page: number | null;
   side: 'left' | 'right';
   active: boolean;
@@ -17,47 +19,67 @@ interface Props {
   onScroll?: (f: number) => void;
   onChangeFile: () => void;
   onClose?: () => void;
-  extraButtons?: React.ReactNode;
 }
 
+type Content = { pdf: PdfSource } | { objectUrl: string } | { text: string } | { none: true };
+type Problem = null | 'auth' | 'local' | 'error';
+
 export const Panel = forwardRef<ViewerApi, Props>(function Panel(props, apiRef) {
-  const { fileId, page, side, active, onActivate, onPageChange, onScroll, onChangeFile, onClose, extraButtons } = props;
-  const { t } = useI18n();
-  const { isAdmin } = useAuth();
-  const [file, setFile] = useState<LibFile | null | undefined>(undefined);
-  const [url, setUrl] = useState<string | null>(null);
+  const { fileRef, page, side, active, onActivate, onPageChange, onScroll, onChangeFile, onClose } = props;
+  const { t, lang } = useI18n();
+  const auth = useAuth();
+  const [file, setFile] = useState<ViewFile | null | undefined>(undefined);
+  const [content, setContent] = useState<Content | null>(null);
   const [startPage, setStartPage] = useState<number | null>(null);
-  const [err, setErr] = useState(false);
+  const [problem, setProblem] = useState<Problem>(null);
+  const [fav, setFav] = useState(false);
   const root = useRef<HTMLElement>(null);
   const label = side === 'left' ? t.leftPanel : t.rightPanel;
+  // Si falta sesión, se reintenta cuando el usuario inicia sesión (sin perder el panel).
+  const [retry, setRetry] = useState(0);
+  useEffect(() => { if (problem === 'auth' && auth.status === 'signedIn') setRetry((r) => r + 1); }, [auth.status, problem]);
 
   useEffect(() => {
-    let off = false;
-    setFile(undefined); setUrl(null); setErr(false); setStartPage(null);
-    if (!fileId) { setFile(null); return; }
+    let off = false; let objectUrl: string | null = null;
+    setFile(undefined); setContent(null); setProblem(null); setStartPage(null);
+    const ref = parseRef(fileRef);
+    if (!ref) { setFile(null); return; }
+    if (ref.origin === 'drive' && auth.status === 'signedOut') { setProblem('auth'); return; }
     (async () => {
       try {
-        const f = await getFile(fileId);
+        const f = await resolveRef(ref, lang);
         if (off) return;
-        if (!f || f.trashed && !isAdmin) { setErr(true); return; }
-        setFile(f);
-        const saved = page ?? (isAdmin ? await loadProgress(fileId) : null);
+        setFile(f); setFav(isFavorite(f.key));
+        setStartPage(page ?? loadProgress(f.key) ?? 1);
+        pushRecent({ key: f.key, name: f.title, mime: f.mime, size: f.size, thumb: f.thumb, webViewLink: f.webViewLink });
+        let c: Content;
+        if (f.kind === 'other') c = { none: true };
+        else if (f.url && f.kind === 'pdf') c = { pdf: { url: f.url } };
+        else if (f.url) c = f.kind === 'image' ? { objectUrl: f.url } : { text: await (await fetch(f.url)).text() };
+        else {
+          const blob = await f.load!();
+          if (off) return;
+          if (f.kind === 'pdf') c = { pdf: { data: new Uint8Array(await blob.arrayBuffer()) } };
+          else if (f.kind === 'image') c = { objectUrl: (objectUrl = URL.createObjectURL(blob)) };
+          else c = { text: await blob.text() };
+        }
+        if (!off) setContent(c);
+      } catch (e) {
         if (off) return;
-        setStartPage(saved || 1);
-        setUrl(await fileUrl(f.storagePath));
-        if (isAdmin) pushRecent(fileId);
-      } catch { if (!off) setErr(true); }
+        setProblem(e instanceof AuthNeeded ? 'auth' : e instanceof NeedsLocalFolder ? 'local' : 'error');
+      }
     })();
-    return () => { off = true; };
-  }, [fileId, isAdmin]); // eslint-disable-line react-hooks/exhaustive-deps
+    return () => { off = true; if (objectUrl) URL.revokeObjectURL(objectUrl); };
+  }, [fileRef, retry]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Guardar la última página leída (con retardo para no escribir en cada scroll)
   const saveTimer = useRef<number>(0);
   const handlePage = (p: number) => {
     onPageChange(p);
-    if (!isAdmin || !fileId) return;
+    if (!file) return;
     clearTimeout(saveTimer.current);
-    saveTimer.current = window.setTimeout(() => saveProgress(fileId, p), 1500);
+    const key = file.key;
+    saveTimer.current = window.setTimeout(() => saveProgress(key, p), 800);
   };
 
   const fullscreen = () => {
@@ -65,40 +87,52 @@ export const Panel = forwardRef<ViewerApi, Props>(function Panel(props, apiRef) 
     else root.current?.requestFullscreen?.();
   };
 
-  const kind = file ? kindOf(file) : null;
-
   return (
-    <section ref={root} aria-label={label} onPointerDown={onActivate} onFocusCapture={onActivate}
+    <section ref={root} aria-label={label} onPointerDown={onActivate} onFocusCapture={onActivate} data-side={side}
       className={`flex h-full min-h-0 min-w-0 flex-col bg-white dark:bg-slate-950 ${active ? 'ring-2 ring-inset ring-blue-600/60 dark:ring-blue-300/60' : ''}`}>
       <header className="flex items-center gap-1 border-b border-slate-200 px-2 py-1 dark:border-slate-700">
         <h2 className="min-w-0 flex-1 truncate font-serif text-base" title={file?.title}>{file?.title || t.emptyPanel}</h2>
-        {extraButtons}
+        {file && <button className="btn-ghost" aria-pressed={fav} title={fav ? t.unfavorite : t.favorite} aria-label={fav ? t.unfavorite : t.favorite}
+          onClick={() => { toggleFavorite({ key: file.key, name: file.title, mime: file.mime, size: file.size, thumb: file.thumb, webViewLink: file.webViewLink }); setFav(!fav); }}>{fav ? '★' : '☆'}</button>}
         <button className="btn-ghost" onClick={onChangeFile} title={t.changeFile} aria-label={`${t.changeFile} (${label})`}>⇄<span className="hidden lg:inline"> {t.changeFile}</span></button>
-        {file && <button className="btn-ghost" onClick={() => downloadFile(file)} title={t.download} aria-label={t.download}>⤓</button>}
+        {file && file.kind !== 'other' && <button className="btn-ghost" onClick={() => downloadView(file)} title={t.download} aria-label={t.download}>⤓</button>}
+        {file?.webViewLink && <a className="btn-ghost" href={file.webViewLink} target="_blank" rel="noreferrer" title={t.openInDrive} aria-label={t.openInDrive}>↗</a>}
         <button className="btn-ghost" onClick={fullscreen} title={t.fullscreen} aria-label={`${t.fullscreen} (${label})`}>⛶</button>
         {onClose && <button className="btn-ghost" onClick={onClose} title={t.closePanel} aria-label={`${t.closePanel} (${label})`}>✕</button>}
       </header>
       <div className="min-h-0 flex-1">
-        {err && <p role="alert" className="p-6 text-red-700 dark:text-red-300">{t.notFound}</p>}
-        {!err && file === null && (
-          <div className="flex h-full items-center justify-center">
-            <button className="btn-primary" onClick={onChangeFile}>{t.chooseFile}</button>
+        {problem === 'auth' && (
+          <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
+            <p>{t.signInToOpen}</p>
+            {auth.configured ? <button className="btn-primary" onClick={() => auth.signIn().catch(() => {})}>{t.signIn}</button> : <p role="alert">{t.notConfigured}</p>}
           </div>
         )}
-        {!err && file === undefined && <p className="p-6">{t.loading}</p>}
-        {!err && file && url && kind === 'pdf' && startPage && (
-          <PdfViewer ref={apiRef} url={url} initialPage={startPage} onPageChange={handlePage} onScroll={onScroll} onActivate={onActivate} labelPrefix={label} />
+        {problem === 'local' && (
+          <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
+            <p>{t.localGone}</p><Link className="btn" to="/biblioteca">{t.library}</Link>
+          </div>
         )}
-        {!err && file && url && kind === 'image' && (
+        {problem === 'error' && <p role="alert" className="p-6 text-red-700 dark:text-red-300">{t.notFound}</p>}
+        {!problem && file === null && (
+          <div className="flex h-full items-center justify-center"><button className="btn-primary" onClick={onChangeFile}>{t.chooseFile}</button></div>
+        )}
+        {!problem && file && !content && <p className="p-6">{t.loading}</p>}
+        {!problem && file === undefined && <p className="p-6">{t.loading}</p>}
+        {file && content && 'pdf' in content && startPage && (
+          <PdfViewer ref={apiRef} src={content.pdf} initialPage={startPage} onPageChange={handlePage} onScroll={onScroll} onActivate={onActivate} labelPrefix={label} />
+        )}
+        {file && content && 'objectUrl' in content && (
           <div className="flex h-full items-center justify-center overflow-auto bg-slate-100 p-4 dark:bg-slate-900">
-            <img src={url} alt={file.title} className="max-h-full max-w-full object-contain" />
+            <img src={content.objectUrl} alt={file.title} className="max-h-full max-w-full object-contain" />
           </div>
         )}
-        {!err && file && url && (kind === 'text' || kind === 'markdown') && <TextView url={url} markdown={kind === 'markdown'} />}
-        {!err && file && kind === 'other' && (
+        {file && content && 'text' in content && <TextView text={content.text} markdown={file.kind === 'markdown'} />}
+        {file && content && 'none' in content && (
           <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
             <p>{t.downloadOnly}</p>
-            <button className="btn-primary" onClick={() => downloadFile(file)}>{t.download} {file.fileName}</button>
+            {file.webViewLink
+              ? <a className="btn-primary" href={file.webViewLink} target="_blank" rel="noreferrer">{t.openInDrive} ↗</a>
+              : <button className="btn-primary" onClick={() => downloadView(file)}>{t.download} {file.name}</button>}
           </div>
         )}
       </div>
@@ -106,10 +140,7 @@ export const Panel = forwardRef<ViewerApi, Props>(function Panel(props, apiRef) 
   );
 });
 
-function TextView({ url, markdown }: { url: string; markdown: boolean }) {
-  const [text, setText] = useState<string | null>(null);
-  useEffect(() => { fetch(url).then((r) => r.text()).then(setText).catch(() => setText('')); }, [url]);
-  if (text === null) return null;
+function TextView({ text, markdown }: { text: string; markdown: boolean }) {
   return (
     <div className="h-full overflow-auto px-6 py-4" tabIndex={0}>
       {markdown

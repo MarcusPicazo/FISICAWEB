@@ -6,8 +6,9 @@ export interface ViewerApi {
   next(): void; prev(): void; goTo(page: number): void; focusSearch(): void;
   getScrollFraction(): number; setScrollFraction(f: number): void;
 }
+export type PdfSource = { url: string } | { data: Uint8Array };
 interface Props {
-  url: string;
+  src: PdfSource;
   initialPage: number;
   onPageChange?: (page: number) => void;
   onScroll?: (fraction: number) => void;
@@ -18,7 +19,7 @@ type Size = { w: number; h: number };
 type ZoomMode = 'width' | 'page' | 'custom';
 const GAP = 12;
 
-export const PdfViewer = forwardRef<ViewerApi, Props>(function PdfViewer({ url, initialPage, onPageChange, onScroll, onActivate, labelPrefix }, apiRef) {
+export const PdfViewer = forwardRef<ViewerApi, Props>(function PdfViewer({ src, initialPage, onPageChange, onScroll, onActivate, labelPrefix }, apiRef) {
   const { t } = useI18n();
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -44,7 +45,12 @@ export const PdfViewer = forwardRef<ViewerApi, Props>(function PdfViewer({ url, 
     let cancelled = false; let task: { destroy(): Promise<void> } | null = null;
     setPdf(null); setError(null); restored.current = false;
     loadPdfjs().then(async (pdfjs) => {
-      const t = pdfjs.getDocument({ url, disableAutoFetch: true, rangeChunkSize: 262144 });
+      if (cancelled) return;
+      // URL pública: streaming por rangos (no descarga entero un libro de 800 páginas).
+      // Bytes (Drive/local): se pasa una copia porque PDF.js transfiere el búfer al worker.
+      const t = 'url' in src
+        ? pdfjs.getDocument({ url: src.url, disableAutoFetch: true, rangeChunkSize: 262144 })
+        : pdfjs.getDocument({ data: src.data.slice() });
       task = t;
       const doc = await t.promise;
       if (cancelled) { t.destroy(); return; }
@@ -54,7 +60,7 @@ export const PdfViewer = forwardRef<ViewerApi, Props>(function PdfViewer({ url, 
       setPdf(doc);
     }).catch((e) => !cancelled && setError(String(e?.message || e)));
     return () => { cancelled = true; task?.destroy(); };
-  }, [url]);
+  }, [src]);
 
   const tops = useMemo(() => {
     const arr: number[] = []; let y = GAP;
