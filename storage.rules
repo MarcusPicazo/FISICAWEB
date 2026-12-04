@@ -1,0 +1,20 @@
+rules_version = '2';
+// Lectura pública solo si el objeto tiene metadata.visibility == 'public'.
+// El frontend sincroniza esa metadata cuando cambias la visibilidad en Firestore.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email == 'marcuspicazo@outlook.com'
+        && request.auth.token.email_verified == true;
+    }
+    match /files/{allPaths=**} {
+      allow read: if isAdmin()
+        || (resource.metadata != null && resource.metadata.visibility == 'public');
+      allow write: if isAdmin();
+    }
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

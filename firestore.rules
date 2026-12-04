@@ -1,0 +1,42 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Único administrador: verificado en el servidor, no solo en el frontend.
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email == 'marcuspicazo@outlook.com'
+        && request.auth.token.email_verified == true;
+    }
+    function validVisibility(d) {
+      return d.visibility in ['private', 'public'];
+    }
+
+    // Archivos: lectura pública solo si visibility == 'public' y no está en la papelera.
+    match /files/{fileId} {
+      allow read: if isAdmin()
+        || (resource.data.visibility == 'public' && resource.data.trashed == false);
+      allow create, update: if isAdmin() && validVisibility(request.resource.data);
+      allow delete: if isAdmin();
+
+      // Versiones anteriores
+      match /versions/{versionId} {
+        allow read, write: if isAdmin();
+      }
+    }
+
+    // Carpetas/colecciones: estructura visible para todos (solo nombres), escritura solo admin.
+    match /folders/{folderId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Estado personal del lector (última página, favoritos, recientes).
+    match /users/{uid}/{document=**} {
+      allow read, write: if isAdmin() && request.auth.uid == uid;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

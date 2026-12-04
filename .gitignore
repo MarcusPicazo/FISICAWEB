@@ -1,0 +1,8 @@
+node_modules
+dist
+.env
+.env.local
+research/
+service-account*.json
+*-debug.log
+.firebase
