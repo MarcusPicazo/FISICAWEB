@@ -1,131 +1,175 @@
 # Biblioteca de Marcus
 
-Biblioteca personal de archivos (sobre todo PDF de física) con visor integrado y **pantalla dividida**.
-Portada pública con *Mis artículos* en `/`, administración privada en `/admin` y visor en `/ver`.
+Sitio **100 % estático** (sin servidor ni base de datos) publicado en Netlify en
+**https://biblioteca.marcusescalona.art**.
 
-**Stack:** React 19 + TypeScript + Vite + Tailwind · PDF.js (`pdfjs-dist`) · Firebase v13 modular (Auth con Google, Firestore, Storage) · Netlify.
+- **`/`** – *Mis artículos*: públicos, sin iniciar sesión. Se generan desde `public/research/research.json`.
+- **`/biblioteca`** – *Mi biblioteca*: tu carpeta de **Google Drive** (solo tú, con tu cuenta de Google) o una
+  **carpeta de tu computadora** (no se sube nada).
+- **`/ver`** – visor con **pantalla dividida**. Puedes mezclar orígenes, por ejemplo
+  `/ver?izq=research:planet-formation:en&der=drive:<idDeArchivo>&pi=12&pd=3`.
 
-## Qué incluye
+**Stack:** React 19 + TypeScript + Vite + Tailwind · PDF.js · Google Identity Services + Drive API v3 (solo en el navegador) · Netlify.
 
-- **Privacidad en el servidor**: `firestore.rules` y `storage.rules` solo dejan escribir a `marcuspicazo@outlook.com` con correo verificado.
-  Los visitantes solo leen archivos con `visibility == "public"` que no estén en la papelera. Las versiones anteriores
-  siempre son privadas. Todo lo que subes es **privado por defecto**.
-- **Biblioteca**: árbol de carpetas anidadas, colecciones iniciales, metadatos editables, miniatura de la 1.ª página,
-  subida de archivos sueltos, varios o carpetas completas (botón o arrastrar) con progreso, reintento y detección de
-  duplicados por SHA-256; renombrar, mover (también arrastrando a una carpeta), duplicar, reemplazar versión, descargar,
-  copiar enlace, papelera; búsqueda, filtros, orden, cuadrícula/lista, Recientes y Favoritos.
-- **Visor**: PDF (miniaturas, ir a página, zoom, ajustar a ancho/página, búsqueda, índice, página oscura, pantalla completa),
-  imágenes, `.txt` y `.md`. Solo se renderizan las páginas visibles y el PDF se descarga por rangos. Recuerda la última página.
-- **Pantalla dividida**: `/ver?izq=<id>&der=<id>&pi=12&pd=3`, divisor 20–80 % (ratón, táctil o teclado: ←/→, Inicio/Fin, Intro = 50/50),
-  intercambiar, cerrar, cambiar archivo, sincronizar desplazamiento. Atajos: **Ctrl/Cmd+F**, **←/→**, **Ctrl/Cmd+\\**.
+---
+
+## Qué hace
+
+| Parte | Cómo funciona |
+|---|---|
+| Mis artículos | Archivos en `public/research/`. La portada muestra portada, título, resumen, versión y páginas, con **Leer**, **Descargar**, **Leer EN y ES lado a lado** y **Citar** (copia la entrada de `citations.bib`). |
+| Mi biblioteca (Drive) | Inicias sesión con Google (permiso **solo de lectura** `drive.readonly`). Las subcarpetas de tu carpeta raíz son las colecciones. Búsqueda por nombre (en la carpeta o en toda la biblioteca), filtros por tipo, orden por nombre/fecha/tamaño, cuadrícula o lista, miniaturas de Drive y botón **Abrir en Drive** para administrar (renombrar, mover, borrar se hace en Drive). Funciona con carpetas compartidas contigo. |
+| Carpeta local | **Abrir carpeta local** (Chrome/Edge) o elegir archivos (Safari/iPhone). Los archivos se leen en el navegador, nunca se suben. |
+| Visor | PDF (miniaturas, índice, ir a página, zoom, búsqueda, página oscura, pantalla completa), imágenes, `.txt` y `.md`. Solo dibuja las páginas visibles (libros de 800+ páginas sin trabas). |
+| Pantalla dividida | Divisor arrastrable 20–80 % y botón 50/50, intercambiar y cerrar paneles, sincronizar desplazamiento. Atajos **Ctrl/Cmd+F** (buscar), **←/→** (página), **Ctrl/Cmd+\\** (dividir). La URL guarda todo. |
+| Tus datos | Favoritos, recientes, última página leída, tema e idioma se guardan **solo en tu navegador** (localStorage). |
+
+La sesión de Google dura una hora y se renueva sola. Si Google pidiera confirmarlo, aparece un aviso
+**Renovar sesión** y lo que tengas abierto no se cierra.
+
+---
+
+## 1. Subir tus artículos
+
+Pon los archivos **exactamente** así dentro del repositorio (carpeta `public/research/`, ya creada):
+
+```
+public/research/
+├── research.json
+├── citations.bib
+├── README.md
+├── planet-formation/
+│   ├── planet-formation-review-v1.1-en.pdf
+│   ├── formacion-planetaria-revision-v1.1-es.pdf
+│   ├── cover-en.webp
+│   └── cover-es.webp
+└── gravitational-waves/
+    ├── gravitational-waves-review-v1.0-en.pdf
+    ├── ondas-gravitacionales-revision-v1.0-es.pdf
+    ├── cover-en.webp
+    ├── cover-es.webp
+    └── latex-source.zip
+```
+
+Desde la web de GitHub: abre el repositorio → entra en `public` → `research` → **Add file → Upload files** →
+arrastra los archivos (para las subcarpetas, arrastra la carpeta completa `planet-formation` y `gravitational-waves`) →
+**Commit changes**. Netlify vuelve a publicar solo.
+
+En `research.json` las rutas pueden seguir empezando por `assets/research/...`: la app las convierte a `/research/...`.
+Para añadir un artículo nuevo, agrega su carpeta y su entrada en `research.json` (y su BibTeX en `citations.bib`).
+
+---
+
+## 2. Configurar Google (una sola vez, unos 15 minutos)
+
+No hace falta tarjeta ni verificación de Google: la app queda en modo «Prueba» y solo tu cuenta puede usarla.
+
+### 2.1 Crear el proyecto y activar las API
+1. Entra en <https://console.cloud.google.com> con tu cuenta de Google.
+2. Arriba, en el selector de proyectos → **Proyecto nuevo** → nombre `biblioteca-marcus` → **Crear**. Asegúrate de que queda seleccionado.
+3. Menú ☰ → **APIs y servicios → Biblioteca**. Busca **Google Drive API** → **Habilitar**.
+4. Vuelve a la Biblioteca, busca **Google Picker API** → **Habilitar**.
+
+### 2.2 Pantalla de consentimiento OAuth
+1. Menú ☰ → **APIs y servicios → Pantalla de consentimiento de OAuth** (en la consola nueva se llama
+   **Google Auth Platform → Descripción general → Comenzar**).
+2. Nombre de la app: `Biblioteca de Marcus`; correo de asistencia: el tuyo → Siguiente.
+3. Público / tipo de usuario: **Externo** → Siguiente. Información de contacto: tu correo → Siguiente → acepta y **Crear**.
+4. En **Público** (o *Usuarios de prueba*): deja el estado de publicación en **Prueba** y en **Usuarios de prueba**
+   pulsa **Add users** y escribe **tu cuenta de Google** (la que tiene la biblioteca en Drive) → Guardar.
+   *En modo Prueba no necesitas la verificación de Google. Google mostrará «Google no ha verificado esta app»:
+   pulsa **Continuar**; es tu propia app.*
+5. (Opcional) En **Acceso a los datos** puedes añadir el permiso `https://www.googleapis.com/auth/drive.readonly`.
+
+### 2.3 ID de cliente OAuth
+1. **APIs y servicios → Credenciales** (o *Google Auth Platform → Clientes*) → **Crear credenciales → ID de cliente de OAuth**.
+2. Tipo: **Aplicación web**. Nombre: `Biblioteca web`.
+3. **Orígenes de JavaScript autorizados** → añade estos tres (sin barra al final):
+   - `https://biblioteca.marcusescalona.art`
+   - `https://<tu-sitio>.netlify.app` (la URL que te da Netlify, ver paso 3)
+   - `http://localhost:5173`
+4. *URI de redireccionamiento autorizados*: déjalo **vacío**. → **Crear**.
+5. Copia el **ID de cliente** (termina en `.apps.googleusercontent.com`). Ese es `VITE_GOOGLE_CLIENT_ID`.
+
+### 2.4 Clave de API (para elegir la carpeta con Google Picker)
+1. **Credenciales → Crear credenciales → Clave de API**. Copia la clave: es `VITE_GOOGLE_API_KEY`.
+2. Pulsa la clave para **editarla**:
+   - **Restricciones de aplicación → Sitios web (referentes HTTP)** → añade
+     `https://biblioteca.marcusescalona.art/*`, `https://<tu-sitio>.netlify.app/*` y `http://localhost:5173/*`.
+   - **Restricciones de API → Restringir clave** → marca solo **Google Picker API** → **Guardar**.
+
+### 2.5 Carpeta raíz de tu biblioteca
+1. Abre en Drive la carpeta que contiene tu biblioteca (sus subcarpetas serán las colecciones).
+2. Mira la dirección del navegador: `https://drive.google.com/drive/folders/1AbC...xyz`.
+   Lo que va después de `folders/` es el id: `VITE_DRIVE_ROOT_FOLDER_ID`.
+   Funciona también si la carpeta es de otra persona y la compartió contigo.
+3. Es opcional: si no lo pones, la primera vez la app te deja elegir la carpeta (con Google Picker o pegando el enlace)
+   y la recuerda en ese navegador.
+
+---
+
+## 3. Publicar en Netlify
+
+1. Entra en <https://app.netlify.com> → **Add new site → Import an existing project → GitHub** → elige `MarcusPicazo/FISICAWEB`.
+2. Rama: **main**. Netlify lee `netlify.toml` (comando `npm run build`, carpeta `dist`). → **Deploy**.
+3. Anota la URL que te asigna (`https://<tu-sitio>.netlify.app`) y añádela en Google (pasos 2.3 y 2.4) si aún no lo hiciste.
+4. **Site configuration → Environment variables → Add a variable** y crea:
+
+   | Clave | Valor |
+   |---|---|
+   | `VITE_GOOGLE_CLIENT_ID` | el ID de cliente del paso 2.3 |
+   | `VITE_GOOGLE_API_KEY` | la clave del paso 2.4 |
+   | `VITE_DRIVE_ROOT_FOLDER_ID` | el id del paso 2.5 (opcional) |
+
+5. **Deploys → Trigger deploy → Deploy site** (las variables solo se aplican al volver a publicar).
+
+### Dominio `biblioteca.marcusescalona.art`
+1. En Netlify: **Domain management → Add a domain** → `biblioteca.marcusescalona.art` → **Verify** → **Add domain**.
+2. En el proveedor DNS de `marcusescalona.art` crea un registro:
+   - Tipo **CNAME** · Nombre/Host **`biblioteca`** · Valor **`<tu-sitio>.netlify.app`** · TTL automático.
+3. Espera unos minutos (hasta 24 h). Netlify emite el certificado HTTPS solo (**HTTPS → Verify DNS configuration**).
+4. Prueba: abre `https://biblioteca.marcusescalona.art/biblioteca` → **Iniciar sesión con Google**.
+
+---
+
+## Desarrollo en tu computadora (opcional)
+
+```bash
+npm install
+```
+
+```bash
+cp .env.example .env.local
+```
+
+Rellena `.env.local` y ejecuta:
+
+```bash
+npm run dev
+```
+
+Abre <http://localhost:5173>.
+
+### Pruebas
+`npm test` compila el sitio, crea artículos de prueba y ejecuta una prueba de extremo a extremo con Playwright
+que **simula Google** (no usa credenciales reales). Si Playwright no encuentra su navegador, indica uno con `CHROMIUM_PATH`:
+
+```bash
+CHROMIUM_PATH=/ruta/a/chromium npm test
+```
 
 ## Estructura
 
 ```
-src/lib/        firebase.ts (init + emuladores), data.ts (Firestore/Storage), auth.tsx, types.ts
-src/pages/      HomePage (pública), AdminPage (biblioteca)
-src/viewer/     ViewerPage (pantalla dividida), Panel, PdfViewer, pdfjs.ts (carga diferida del worker)
-src/components/ Uploader, FolderTree, MetadataDialog, FileCard, Dialog, Header
-scripts/        seed-articles.ts, reset-emulator.sh
-tests/          rules.test.ts (reglas), e2e.mjs (Playwright contra emuladores)
+public/research/   tus artículos (research.json, citations.bib, PDFs y portadas)
+src/lib/           research.ts (artículos y BibTeX), google.tsx (inicio de sesión y Drive API),
+                   drive.ts / local.ts (orígenes de la biblioteca), resolve.ts (abrir archivos), store.ts (localStorage)
+src/pages/         HomePage (portada pública), LibraryPage (biblioteca)
+src/viewer/        ViewerPage (pantalla dividida), Panel, PdfViewer, FilePicker
+tests/             e2e.mjs (Playwright con Google simulado) y fixtures.mjs
 ```
 
-Modelo de datos: `folders/{id}`, `files/{id}` (+ `versions/{id}`), `users/{uid}/progress/{fileId}`, `users/{uid}/meta/state`.
-Storage: `files/{id}/v/{versión}/{nombre}` y `files/{id}/thumb.jpg`.
-
----
-
-## Puesta en marcha paso a paso
-
-### 1. Proyecto de Firebase
-1. Entra en <https://console.firebase.google.com> → **Agregar proyecto** (por ejemplo `biblioteca-marcus`). Analytics no hace falta.
-2. **Plan Blaze (obligatorio para Storage)**. Desde el 30‑oct‑2024 los proyectos nuevos necesitan el plan Blaze (pago por uso)
-   para crear el bucket predeterminado de Cloud Storage, y desde febrero de 2026 también para seguir accediendo a los buckets
-   `*.appspot.com` antiguos. Blaze mantiene una cuota sin coste (en `us-central1`, `us-east1` o `us-west1`: unos 5 GB almacenados
-   y descargas/operaciones mensuales gratuitas), así que una biblioteca personal normalmente cuesta 0 USD.
-   - Consola → ⚙️ **Uso y facturación** → **Detalles y configuración** → **Modificar plan** → **Blaze** → vincula una cuenta de facturación de Google Cloud.
-   - **Alerta de presupuesto de 1 USD** (muy recomendable): <https://console.cloud.google.com/billing> → tu cuenta de facturación →
-     **Presupuestos y alertas** → **Crear presupuesto** → ámbito: el proyecto → tipo *Importe especificado* = **1 USD** →
-     umbrales 50 %, 90 % y 100 % → marca *Enviar alertas por correo a administradores de facturación* → **Finalizar**.
-     (Una alerta avisa, **no corta** el servicio.)
-3. **Authentication** → *Comenzar* → *Método de acceso* → **Google** → Habilitar → correo de asistencia → Guardar.
-   En *Configuración → Dominios autorizados* añade `biblioteca.marcusescalona.art` (y tu dominio `*.netlify.app` si lo usas).
-4. **Firestore Database** → *Crear base de datos* → modo **producción** → ubicación (p. ej. `us-central1` o `eur3`).
-5. **Storage** → *Comenzar* → modo producción → misma región (para la cuota gratuita: `us-central1`, `us-east1` o `us-west1`).
-6. ⚙️ *Configuración del proyecto* → *Tus apps* → **Web** (`</>`) → registra la app y copia la configuración.
-
-### 2. Variables de entorno
-```bash
-cp .env.example .env.local
-```
-Rellena los `VITE_FIREBASE_*` con la configuración del paso 1.6 (`.env.local` no se sube a git; no hay claves en el código).
-
-### 3. Desplegar reglas y CORS
-```bash
-npm install
-npx firebase login
-npx firebase use --add        # elige tu proyecto y ponle el alias "default"
-npx firebase deploy --only firestore:rules,firestore:indexes,storage
-```
-El visor lee los PDF por HTTP desde Storage, así que el bucket necesita CORS (una sola vez, con Google Cloud SDK):
-```bash
-gcloud storage buckets update gs://TU-BUCKET --cors-file=cors.json
-```
-Firestore pedirá una vez permiso para que las reglas de Storage consulten Firestore (`firestore.get`): acéptalo al desplegar.
-
-### 4. Probar en local
-```bash
-npm run dev
-```
-Abre <http://localhost:5173/admin>, entra con Google y la app crea las colecciones iniciales.
-
-### 5. Netlify con `biblioteca.marcusescalona.art`
-1. <https://app.netlify.com> → **Add new site → Import an existing project** → GitHub → `MarcusPicazo/FISICAWEB`, rama `main`.
-   `netlify.toml` ya define `npm run build`, la carpeta `dist` y la redirección SPA.
-2. *Site configuration → Environment variables*: añade todas las `VITE_*` de `.env.local` (con `VITE_USE_EMULATORS=false`). Redeploy.
-3. *Domain management → Add a domain* → `biblioteca.marcusescalona.art`. En el DNS de `marcusescalona.art` crea
-   `CNAME  biblioteca  →  <tu-sitio>.netlify.app`. Netlify emite el certificado HTTPS solo.
-4. Añade el dominio a *Dominios autorizados* de Firebase Auth (paso 1.3) y a `cors.json` si usas otro.
-
-### 6. Subir tus artículos (seed)
-Coloca la carpeta **`research/` en la raíz del repo** (junto a `package.json`; está en `.gitignore`, no se sube a GitHub):
-```
-FISICAWEB/research/research.json
-FISICAWEB/research/planet-formation/planet-formation-review-v1.1-en.pdf
-FISICAWEB/research/planet-formation/formacion-planetaria-revision-v1.1-es.pdf
-FISICAWEB/research/planet-formation/cover-en.webp, cover-es.webp
-FISICAWEB/research/gravitational-waves/... (igual)
-```
-`research.json` puede ser una lista o `{ "articles": [...] }`; cada artículo usa el nombre de su carpeta como `slug`:
-```json
-{ "articles": [ {
-  "slug": "planet-formation", "version": "1.1", "date": "2026-03-01",
-  "pages": { "en": 48, "es": 52 }, "references": 120,
-  "title":    { "en": "…", "es": "…", "it": "…", "ca": "…" },
-  "abstract": { "en": "…", "es": "…", "it": "…", "ca": "…" }
-} ] }
-```
-(También acepta `titles`, `abstracts`/`summary`, `pages` numérico y `references` como lista.)
-
-Clave de servicio: consola → ⚙️ *Configuración del proyecto* → **Cuentas de servicio** → *Generar nueva clave privada* →
-guárdala como `service-account.json` en la raíz (ignorada por git). Luego:
-```bash
-GOOGLE_APPLICATION_CREDENTIALS=./service-account.json FIREBASE_STORAGE_BUCKET=TU-BUCKET npm run seed
-```
-`TU-BUCKET` es el `storageBucket` de tu configuración (p. ej. `biblioteca-marcus.firebasestorage.app`). El script es idempotente,
-marca los artículos como **públicos**, los pone en *Mis artículos* y enlaza EN ↔ ES para «Leer EN y ES lado a lado».
-
----
-
-## Pruebas con el Emulator Suite (requiere Java 11+)
-
-```bash
-npm run test:rules            # 18 pruebas de firestore.rules y storage.rules
-```
-Prueba completa de la app (visitante, subida de carpeta, mover, renombrar, papelera, pantalla dividida, URL, consola):
-```bash
-npm run emulators                                   # terminal 1
-VITE_USE_EMULATORS=true npm run dev                 # terminal 2
-scripts/reset-emulator.sh research                  # terminal 3: vacía y siembra
-node tests/e2e.mjs ruta/a/una/carpeta-de-prueba     # con subcarpetas, ≥1 PDF y un lista.txt
-```
+## Privacidad
+- No hay servidor: el navegador habla directamente con Google. El token de acceso solo vive en la pestaña (sessionStorage).
+- El permiso es de **solo lectura**: la app no puede renombrar, mover ni borrar nada en tu Drive.
+- Las claves `VITE_*` no son secretas (viajan al navegador); por eso están restringidas a tus dominios.
