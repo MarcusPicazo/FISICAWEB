@@ -1,7 +1,7 @@
 {
   "name": "biblioteca-de-marcus",
   "version": "1.0.0",
-  "description": "Biblioteca de Marcus: sitio estático con artículos públicos y biblioteca privada desde Google Drive",
+  "description": "Biblioteca de Marcus: artículos públicos y carpeta local, instalable y sin conexión",
   "scripts": {
     "dev": "vite",
     "build": "tsc -p tsconfig.json --noEmit && vite build",

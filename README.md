@@ -1,15 +1,15 @@
 # Biblioteca de Marcus
 
-Sitio **100 % estático** (sin servidor ni base de datos) publicado en Netlify en
-**https://biblioteca.marcusescalona.art**.
+Sitio **100 % estático**, sin servidor, sin base de datos y **sin inicio de sesión**, publicado en Netlify en
+**https://biblioteca.marcusescalona.art**. Es una **app instalable (PWA)** que funciona **sin internet**.
 
-- **`/`** – *Mis artículos*: públicos, sin iniciar sesión. Se generan desde `public/research/research.json`.
-- **`/biblioteca`** – *Mi biblioteca*: tu carpeta de **Google Drive** (solo tú, con tu cuenta de Google) o una
-  **carpeta de tu computadora** (no se sube nada).
-- **`/ver`** – visor con **pantalla dividida**. Puedes mezclar orígenes, por ejemplo
-  `/ver?izq=research:planet-formation:en&der=drive:<idDeArchivo>&pi=12&pd=3`.
+- **`/`** – *Mis artículos*: públicos para cualquiera. Se generan desde `public/research/research.json`.
+- **`/biblioteca`** – *Mi biblioteca*: **Mis artículos** (listos para abrir o comparar) y tu **carpeta local**
+  (tus libros, leídos solo en tu dispositivo; no se sube nada).
+- **`/ver`** – visor con **pantalla dividida**. Puedes mezclar un artículo y un archivo local, por ejemplo
+  `/ver?izq=research:planet-formation:en&der=local:Física/Mecánica.pdf&pi=12&pd=3`.
 
-**Stack:** React 19 + TypeScript + Vite + Tailwind · PDF.js · Google Identity Services + Drive API v3 (solo en el navegador) · Netlify.
+**Stack:** React 19 + TypeScript + Vite + Tailwind · PDF.js · vite-plugin-pwa (Workbox) · Netlify.
 
 ---
 
@@ -17,15 +17,15 @@ Sitio **100 % estático** (sin servidor ni base de datos) publicado en Netlify e
 
 | Parte | Cómo funciona |
 |---|---|
-| Mis artículos | Archivos en `public/research/`. La portada muestra portada, título, resumen, versión y páginas, con **Leer**, **Descargar**, **Leer EN y ES lado a lado** y **Citar** (copia la entrada de `citations.bib`). |
-| Mi biblioteca (Drive) | Inicias sesión con Google (permiso **solo de lectura** `drive.readonly`). Las subcarpetas de tu carpeta raíz son las colecciones. Búsqueda por nombre (en la carpeta o en toda la biblioteca), filtros por tipo, orden por nombre/fecha/tamaño, cuadrícula o lista, miniaturas de Drive y botón **Abrir en Drive** para administrar (renombrar, mover, borrar se hace en Drive). Funciona con carpetas compartidas contigo. |
-| Carpeta local | **Abrir carpeta local** (Chrome/Edge) o elegir archivos (Safari/iPhone). Los archivos se leen en el navegador, nunca se suben. |
+| Mis artículos | Archivos en `public/research/`. La portada muestra portada, título, resumen, versión y páginas, con **Leer**, **Descargar**, **Leer EN y ES lado a lado**, **Citar** (copia la entrada de `citations.bib`) y **Código LaTeX**. |
+| Carpeta local | **Abrir carpeta local** (Chrome/Edge en computadora) con árbol de subcarpetas, búsqueda por nombre, filtros por tipo, orden y cuadrícula o lista. La app **recuerda la carpeta**: al volver aparece **Volver a abrir «nombre»** y el navegador pide permiso con un clic. En Safari y iPhone se eligen los archivos con un selector múltiple (no se pueden recordar carpetas). Los archivos **nunca se suben**: se leen solo en tu dispositivo. |
 | Visor | PDF (miniaturas, índice, ir a página, zoom, búsqueda, página oscura, pantalla completa), imágenes, `.txt` y `.md`. Solo dibuja las páginas visibles (libros de 800+ páginas sin trabas). |
 | Pantalla dividida | Divisor arrastrable 20–80 % y botón 50/50, intercambiar y cerrar paneles, sincronizar desplazamiento. Atajos **Ctrl/Cmd+F** (buscar), **←/→** (página), **Ctrl/Cmd+\\** (dividir). La URL guarda todo. |
-| Tus datos | Favoritos, recientes, última página leída, tema e idioma se guardan **solo en tu navegador** (localStorage). |
+| Sin conexión | Después de la primera visita, la app y **todos los artículos** (PDFs, portadas, `research.json`, `citations.bib`, `latex-source.zip`) quedan guardados en el dispositivo. Arriba aparece **Sin conexión** cuando no hay red. Cuando publicas cambios aparece **Hay una versión nueva · Recargar**. |
+| Tus datos | Favoritos, recientes, última página leída, tema e idioma se guardan **solo en tu navegador** (localStorage); la carpeta recordada, en IndexedDB. |
 
-La sesión de Google dura una hora y se renueva sola. Si Google pidiera confirmarlo, aparece un aviso
-**Renovar sesión** y lo que tengas abierto no se cierra.
+Los enlaces antiguos con archivos que ya no existen muestran «Este archivo ya no está disponible» en ese panel,
+sin afectar al otro.
 
 ---
 
@@ -60,51 +60,19 @@ Para añadir un artículo nuevo, agrega su carpeta y su entrada en `research.jso
 
 ---
 
-## 2. Configurar Google (una sola vez, unos 15 minutos)
+## 2. Instalar la app
 
-No hace falta tarjeta ni verificación de Google: la app queda en modo «Prueba» y solo tu cuenta puede usarla.
+**Computadora (Chrome o Edge):** abre <https://biblioteca.marcusescalona.art> y pulsa **Instalar app** arriba a la
+derecha (o el ícono de instalar en la barra de direcciones). Queda como una aplicación más, con su ícono, y abre sin internet.
 
-### 2.1 Crear el proyecto y activar las API
-1. Entra en <https://console.cloud.google.com> con tu cuenta de Google.
-2. Arriba, en el selector de proyectos → **Proyecto nuevo** → nombre `biblioteca-marcus` → **Crear**. Asegúrate de que queda seleccionado.
-3. Menú ☰ → **APIs y servicios → Biblioteca**. Busca **Google Drive API** → **Habilitar**.
-4. Vuelve a la Biblioteca, busca **Google Picker API** → **Habilitar**.
+**iPhone / iPad (Safari):** abre la página, toca **Compartir** (el cuadrado con la flecha) → **Agregar a inicio** → **Agregar**.
+La app aparece en la pantalla de inicio y abre sin internet. En iPhone la carpeta local se usa con **Elegir archivos**
+(puedes escoger archivos de la app Archivos, también los de iCloud).
 
-### 2.2 Pantalla de consentimiento OAuth
-1. Menú ☰ → **APIs y servicios → Pantalla de consentimiento de OAuth** (en la consola nueva se llama
-   **Google Auth Platform → Descripción general → Comenzar**).
-2. Nombre de la app: `Biblioteca de Marcus`; correo de asistencia: el tuyo → Siguiente.
-3. Público / tipo de usuario: **Externo** → Siguiente. Información de contacto: tu correo → Siguiente → acepta y **Crear**.
-4. En **Público** (o *Usuarios de prueba*): deja el estado de publicación en **Prueba** y en **Usuarios de prueba**
-   pulsa **Add users** y escribe **tu cuenta de Google** (la que tiene la biblioteca en Drive) → Guardar.
-   *En modo Prueba no necesitas la verificación de Google. Google mostrará «Google no ha verificado esta app»:
-   pulsa **Continuar**; es tu propia app.*
-5. (Opcional) En **Acceso a los datos** puedes añadir el permiso `https://www.googleapis.com/auth/drive.readonly`.
+**Android (Chrome):** pulsa **Instalar app** o el menú ⋮ → **Instalar app**.
 
-### 2.3 ID de cliente OAuth
-1. **APIs y servicios → Credenciales** (o *Google Auth Platform → Clientes*) → **Crear credenciales → ID de cliente de OAuth**.
-2. Tipo: **Aplicación web**. Nombre: `Biblioteca web`.
-3. **Orígenes de JavaScript autorizados** → añade estos tres (sin barra al final):
-   - `https://biblioteca.marcusescalona.art`
-   - `https://<tu-sitio>.netlify.app` (la URL que te da Netlify, ver paso 3)
-   - `http://localhost:5173`
-4. *URI de redireccionamiento autorizados*: déjalo **vacío**. → **Crear**.
-5. Copia el **ID de cliente** (termina en `.apps.googleusercontent.com`). Ese es `VITE_GOOGLE_CLIENT_ID`.
-
-### 2.4 Clave de API (para elegir la carpeta con Google Picker)
-1. **Credenciales → Crear credenciales → Clave de API**. Copia la clave: es `VITE_GOOGLE_API_KEY`.
-2. Pulsa la clave para **editarla**:
-   - **Restricciones de aplicación → Sitios web (referentes HTTP)** → añade
-     `https://biblioteca.marcusescalona.art/*`, `https://<tu-sitio>.netlify.app/*` y `http://localhost:5173/*`.
-   - **Restricciones de API → Restringir clave** → marca solo **Google Picker API** → **Guardar**.
-
-### 2.5 Carpeta raíz de tu biblioteca
-1. Abre en Drive la carpeta que contiene tu biblioteca (sus subcarpetas serán las colecciones).
-2. Mira la dirección del navegador: `https://drive.google.com/drive/folders/1AbC...xyz`.
-   Lo que va después de `folders/` es el id: `VITE_DRIVE_ROOT_FOLDER_ID`.
-   Funciona también si la carpeta es de otra persona y la compartió contigo.
-3. Es opcional: si no lo pones, la primera vez la app te deja elegir la carpeta (con Google Picker o pegando el enlace)
-   y la recuerda en ese navegador.
+Abre la app una vez con internet para que descargue los artículos (unos 8 MB); desde ahí funciona sin conexión.
+Cuando publiques una versión nueva, la app la descarga sola y te avisa **Hay una versión nueva · Recargar**.
 
 ---
 
@@ -112,23 +80,17 @@ No hace falta tarjeta ni verificación de Google: la app queda en modo «Prueba�
 
 1. Entra en <https://app.netlify.com> → **Add new site → Import an existing project → GitHub** → elige `MarcusPicazo/FISICAWEB`.
 2. Rama: **main**. Netlify lee `netlify.toml` (comando `npm run build`, carpeta `dist`). → **Deploy**.
-3. Anota la URL que te asigna (`https://<tu-sitio>.netlify.app`) y añádela en Google (pasos 2.3 y 2.4) si aún no lo hiciste.
-4. **Site configuration → Environment variables → Add a variable** y crea:
+No hace falta ninguna variable de entorno. Cada commit en `main` se publica solo.
 
-   | Clave | Valor |
-   |---|---|
-   | `VITE_GOOGLE_CLIENT_ID` | el ID de cliente del paso 2.3 |
-   | `VITE_GOOGLE_API_KEY` | la clave del paso 2.4 |
-   | `VITE_DRIVE_ROOT_FOLDER_ID` | el id del paso 2.5 (opcional) |
-
-5. **Deploys → Trigger deploy → Deploy site** (las variables solo se aplican al volver a publicar).
+`netlify.toml` también hace que `sw.js` y `manifest.webmanifest` se sirvan con `Cache-Control: no-cache`,
+para que las actualizaciones de la app lleguen enseguida.
 
 ### Dominio `biblioteca.marcusescalona.art`
 1. En Netlify: **Domain management → Add a domain** → `biblioteca.marcusescalona.art` → **Verify** → **Add domain**.
 2. En el proveedor DNS de `marcusescalona.art` crea un registro:
    - Tipo **CNAME** · Nombre/Host **`biblioteca`** · Valor **`<tu-sitio>.netlify.app`** · TTL automático.
 3. Espera unos minutos (hasta 24 h). Netlify emite el certificado HTTPS solo (**HTTPS → Verify DNS configuration**).
-4. Prueba: abre `https://biblioteca.marcusescalona.art/biblioteca` → **Iniciar sesión con Google**.
+4. Prueba: abre `https://biblioteca.marcusescalona.art/biblioteca`.
 
 ---
 
@@ -139,37 +101,49 @@ npm install
 ```
 
 ```bash
-cp .env.example .env.local
-```
-
-Rellena `.env.local` y ejecuta:
-
-```bash
 npm run dev
 ```
 
-Abre <http://localhost:5173>.
+Abre <http://localhost:5173>. El service worker solo se activa en la versión compilada:
+
+```bash
+npm run build
+```
+
+```bash
+npm run preview
+```
 
 ### Pruebas
-`npm test` compila el sitio, crea artículos de prueba y ejecuta una prueba de extremo a extremo con Playwright
-que **simula Google** (no usa credenciales reales). Si Playwright no encuentra su navegador, indica uno con `CHROMIUM_PATH`:
+`npm test` compila el sitio, crea artículos de prueba y ejecuta una prueba de extremo a extremo con Playwright:
+portada y biblioteca sin inicio de sesión, lado a lado EN/ES, la URL que restaura el estado, la carpeta local,
+el modo sin conexión (`context.setOffline(true)`) y que no haya errores en la consola ni peticiones a otros servidores.
+Si Playwright no encuentra su navegador, indica uno con `CHROMIUM_PATH`:
 
 ```bash
 CHROMIUM_PATH=/ruta/a/chromium npm test
+```
+
+Los íconos de la app (`public/pwa-*.png`, `maskable-512x512.png`, `apple-touch-icon.png`) se generan desde
+`public/favicon.svg`:
+
+```bash
+node scripts/generate-icons.mjs
 ```
 
 ## Estructura
 
 ```
 public/research/   tus artículos (research.json, citations.bib, PDFs y portadas)
-src/lib/           research.ts (artículos y BibTeX), google.tsx (inicio de sesión y Drive API),
-                   drive.ts / local.ts (orígenes de la biblioteca), resolve.ts (abrir archivos), store.ts (localStorage)
+src/lib/           research.ts (artículos y BibTeX), local.ts (carpeta local e IndexedDB),
+                   resolve.ts (abrir archivos), store.ts (localStorage)
+src/components/    Pwa.tsx (instalar, sin conexión, versión nueva), Header, FileCard, FolderTree
 src/pages/         HomePage (portada pública), LibraryPage (biblioteca)
 src/viewer/        ViewerPage (pantalla dividida), Panel, PdfViewer, FilePicker
-tests/             e2e.mjs (Playwright con Google simulado) y fixtures.mjs
+tests/             e2e.mjs (Playwright) y fixtures.mjs
 ```
 
 ## Privacidad
-- No hay servidor: el navegador habla directamente con Google. El token de acceso solo vive en la pestaña (sessionStorage).
-- El permiso es de **solo lectura**: la app no puede renombrar, mover ni borrar nada en tu Drive.
-- Las claves `VITE_*` no son secretas (viajan al navegador); por eso están restringidas a tus dominios.
+- No hay servidor ni cuentas: la app no envía nada a ningún sitio.
+- Los archivos de la carpeta local se leen en tu dispositivo y nunca se suben.
+- El service worker solo guarda en el dispositivo los archivos de la propia app y de tus artículos.
