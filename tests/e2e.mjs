@@ -1,19 +1,19 @@
-// Prueba E2E con Playwright. Simula Google (accounts.google.com y googleapis.com) con respuestas
-// falsas: no hace falta ninguna credencial real. Uso: npm test
+// Prueba E2E con Playwright, sin cuentas ni servicios externos. Uso: npm test
+// Compila el sitio (con su service worker), crea artículos de prueba y prueba la portada,
+// Mi biblioteca, la carpeta local, el visor con pantalla dividida y el modo sin conexión.
 import { spawn, execSync } from 'node:child_process';
-import { rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { makePdf, PNG, writeResearch } from './fixtures.mjs';
 
 const PORT = 4179, BASE = `http://localhost:${PORT}`;
 const OUT = 'dist-e2e';
 
-// ---------- Build con variables de prueba + datos de research ----------
+// ---------- Build + datos de research de prueba ----------
 rmSync(OUT, { recursive: true, force: true });
-execSync(`npx vite build --outDir ${OUT} --logLevel warn`, {
-  stdio: 'inherit',
-  env: { ...process.env, VITE_GOOGLE_CLIENT_ID: 'test-client.apps.googleusercontent.com', VITE_GOOGLE_API_KEY: 'test-key', VITE_DRIVE_ROOT_FOLDER_ID: 'ROOT' },
-});
+execSync(`npx vite build --outDir ${OUT} --logLevel warn`, { stdio: 'inherit' });
 writeResearch(OUT);
 const server = spawn('node_modules/.bin/vite', ['preview', '--outDir', OUT, '--port', String(PORT), '--strictPort'], { stdio: 'pipe' });
 process.on('exit', () => server.kill());
@@ -23,90 +23,43 @@ await new Promise((res, rej) => {
   setTimeout(() => rej(new Error('preview no arrancó')), 20000);
 });
 
-// ---------- Google Drive falso ----------
-const FOLDER = 'application/vnd.google-apps.folder';
-const DRIVE = [
-  { id: 'F1', name: 'Física', mimeType: FOLDER, parents: ['ROOT'] },
-  { id: 'F2', name: 'Cuántica', mimeType: FOLDER, parents: ['F1'] },
-  { id: 'F3', name: 'Matemáticas', mimeType: FOLDER, parents: ['ROOT'] },
-  { id: 'D1', name: 'Mecánica clásica.pdf', mimeType: 'application/pdf', parents: ['F1'], body: makePdf(6, 'Drive mecanica') },
-  { id: 'D2', name: 'Libro grande.pdf', mimeType: 'application/pdf', parents: ['F2'], body: makePdf(800, 'Big book') },
-  { id: 'D3', name: 'Álgebra lineal.pdf', mimeType: 'application/pdf', parents: ['F3'], body: makePdf(2, 'Algebra') },
-  { id: 'D4', name: 'notas.md', mimeType: 'text/markdown', parents: ['ROOT'], body: Buffer.from('# Notas de prueba\n\nHola **Drive**.') },
-  { id: 'D5', name: 'foto.png', mimeType: 'image/png', parents: ['F2'], body: PNG, thumb: true },
-  { id: 'D6', name: 'Hoja de cálculo', mimeType: 'application/vnd.google-apps.spreadsheet', parents: ['ROOT'] },
-];
-for (let i = 0; i < 230; i++) DRIVE.push({ id: `M${i}`, name: `Apunte ${String(i).padStart(3, '0')}.txt`, mimeType: 'text/plain', parents: ['F3'], body: Buffer.from(`apunte ${i}`) });
-
-const meta = (f) => ({
-  id: f.id, name: f.name, mimeType: f.mimeType, parents: f.parents, modifiedTime: '2026-11-0' + ((f.id.charCodeAt(1) % 9) + 1) + 'T10:00:00Z',
-  ...(f.body ? { size: String(f.body.length) } : {}),
-  ...(f.thumb ? { thumbnailLink: 'https://lh3.googleusercontent.com/thumb-' + f.id } : {}),
-  webViewLink: f.mimeType === FOLDER ? `https://drive.google.com/drive/folders/${f.id}` : `https://drive.google.com/file/d/${f.id}/view`,
-});
-const state = { expireNext: false, allow401: false, driveCalls: [] };
-
-async function fakeGoogle(context) {
-  await context.route('https://accounts.google.com/gsi/client', (r) => r.fulfill({
-    contentType: 'text/javascript',
-    body: `window.google = window.google || {};
-      window.google.accounts = { oauth2: {
-        initTokenClient(cfg) { return { requestAccessToken(o) {
-          window.__tokenRequests = (window.__tokenRequests || []).concat([o && o.prompt]);
-          setTimeout(() => cfg.callback({ access_token: 'tok-' + Date.now() + '-' + Math.random(), expires_in: 3600 }), 30);
-        } }; },
-        revoke(t, cb) { cb && cb(); },
-      } };`,
-  }));
-  await context.route('https://lh3.googleusercontent.com/**', (r) => r.fulfill({ contentType: 'image/png', body: PNG }));
-  await context.route('https://www.googleapis.com/drive/v3/**', async (route) => {
-    const req = route.request();
-    const url = new URL(req.url());
-    const auth = req.headers()['authorization'] || '';
-    state.driveCalls.push(url.pathname + url.search);
-    if (!auth.startsWith('Bearer tok-')) return route.fulfill({ status: 401, json: { error: 'no auth' } });
-    if (state.expireNext && url.searchParams.get('alt') === 'media') { state.expireNext = false; return route.fulfill({ status: 401, json: { error: 'expired' } }); }
-    const path = url.pathname.replace('/drive/v3', '');
-    if (path === '/about') return route.fulfill({ json: { user: { displayName: 'Marcus Prueba', emailAddress: 'marcus@example.com' } } });
-    if (path === '/files') {
-      const q = url.searchParams.get('q') || '';
-      const parents = [...q.matchAll(/'([^']+)' in parents/g)].map((m) => m[1]);
-      const name = q.match(/name contains '((?:[^'\\]|\\.)*)'/)?.[1]?.toLowerCase();
-      const onlyFolders = q.includes(`mimeType='${FOLDER}'`);
-      const noFolders = q.includes(`mimeType != '${FOLDER}'`);
-      let list = DRIVE.filter((f) => (!parents.length || f.parents.some((p) => parents.includes(p)))
-        && (!name || f.name.toLowerCase().includes(name)) && (!onlyFolders || f.mimeType === FOLDER) && (!noFolders || f.mimeType !== FOLDER));
-      const size = Number(url.searchParams.get('pageSize') || 100);
-      const start = Number(url.searchParams.get('pageToken') || 0);
-      const page = list.slice(start, start + size);
-      return route.fulfill({ json: { files: page.map(meta), ...(start + size < list.length ? { nextPageToken: String(start + size) } : {}) } });
-    }
-    const id = decodeURIComponent(path.split('/')[2] || '');
-    if (id === 'ROOT') return route.fulfill({ json: { id: 'ROOT', name: 'Biblioteca', mimeType: FOLDER, webViewLink: 'https://drive.google.com/drive/folders/ROOT' } });
-    const f = DRIVE.find((x) => x.id === id);
-    if (!f) return route.fulfill({ status: 404, json: { error: 'not found' } });
-    if (url.searchParams.get('alt') === 'media') return route.fulfill({ contentType: f.mimeType, body: f.body });
-    return route.fulfill({ json: meta(f) });
-  });
-}
+// ---------- Carpeta local de prueba (en disco, para <input webkitdirectory>) ----------
+// Nombres sin acentos: al subir carpetas, Playwright entrega vacíos los archivos con rutas no ASCII.
+// Los acentos se prueban con el selector de archivos sueltos (más abajo).
+const DIR = mkdtempSync(join(tmpdir(), 'biblioteca-'));
+const LIB = join(DIR, 'Mis libros');
+const put = (rel, body) => { const p = join(LIB, rel); mkdirSync(join(p, '..'), { recursive: true }); writeFileSync(p, body); };
+put('Fisica/Mecanica clasica.pdf', makePdf(6, 'Local mecanica'));
+put('Fisica/Cuantica/Libro grande.pdf', makePdf(800, 'Big book'));
+put('Fisica/Cuantica/foto.png', PNG);
+put('Matematicas/Algebra lineal.pdf', makePdf(2, 'Algebra'));
+put('notas.md', '# Notas de prueba\n\nHola **local**.');
+for (let i = 0; i < 30; i++) put(`Matematicas/Apunte ${String(i).padStart(2, '0')}.txt`, `apunte ${i}`);
 
 // ---------- Utilidades ----------
 const errors = [];
+const externalRequests = [];
 let failures = 0, passed = 0;
 async function step(name, fn) {
   try { await fn(); passed++; console.log(`  ✓ ${name}`); }
   catch (e) { failures++; console.log(`  ✗ ${name}\n    ${String(e.stack || e).split('\n').slice(0, 4).join('\n    ')}`); }
 }
 function assert(c, msg) { if (!c) throw new Error(msg); }
+async function newContext(opts = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, ...opts });
+  ctx.on('request', (r) => { if (!r.url().startsWith(BASE) && !/^(data|blob):/.test(r.url())) externalRequests.push(r.url()); });
+  return ctx;
+}
 async function newPage(context) {
   const page = await context.newPage();
-  page.on('console', (m) => {
-    // El 401 que simula un token caducado es intencionado: Chrome lo anota como error de red.
-    if (m.type() === 'error' && !(state.allow401 && /status of 401/.test(m.text()))) errors.push(`[console] ${m.text()}`);
-  });
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(`[console] ${m.text()}`); });
   page.on('pageerror', (e) => errors.push(`[pageerror] ${e.message}`));
   return page;
 }
+/** Simula un navegador sin File System Access API (Safari, iPhone). */
+const withoutDirectoryPicker = (ctx) => ctx.addInitScript(() => {
+  try { Object.defineProperty(window, 'showDirectoryPicker', { value: undefined, configurable: true }); } catch { /* */ }
+});
 const canvasPainted = (page, sel) => page.waitForFunction((s) => {
   const c = document.querySelector(s);
   if (!c || !c.width) return false;
@@ -114,19 +67,23 @@ const canvasPainted = (page, sel) => page.waitForFunction((s) => {
   for (let i = 0; i < d.length; i += 4 * 7) if (d[i + 3] > 0 && d[i] < 120) return true; // hay texto negro
   return false;
 }, sel, { timeout: 15000 });
-const textOf = (page, sel) => page.waitForFunction((s) => document.querySelector(s)?.textContent || '', sel, { timeout: 15000 }).then((h) => h.jsonValue());
+const noSignIn = async (page) => {
+  const n = await page.getByRole('button', { name: /iniciar sesi|sign in|google/i }).count()
+    + await page.getByRole('link', { name: /iniciar sesi|sign in|google/i }).count();
+  assert(n === 0, 'hay un botón de inicio de sesión');
+  assert(!/google|iniciar sesión|renovar sesión/i.test(await page.locator('body').innerText()), 'el texto menciona Google o la sesión');
+};
 
 // CHROMIUM_PATH permite usar un Chromium ya instalado (p. ej. /opt/pw-browsers/chromium).
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 try {
   // ======== 1. Portada pública ========
-  console.log('Portada pública (sin sesión)');
-  const pub = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'], acceptDownloads: true, viewport: { width: 1400, height: 900 } });
-  await fakeGoogle(pub);
+  console.log('Portada pública');
+  const pub = await newContext({ permissions: ['clipboard-read', 'clipboard-write'], acceptDownloads: true });
   let page = await newPage(pub);
   await page.goto(BASE + '/');
 
-  await step('muestra los 2 artículos desde research.json', async () => {
+  await step('muestra los 2 artículos desde research.json, sin inicio de sesión', async () => {
     await page.locator('[data-article]').nth(1).waitFor();
     assert(await page.locator('[data-article]').count() === 2, 'no hay 2 artículos');
     const txt = await page.locator('main').innerText();
@@ -136,6 +93,8 @@ try {
     const src = await page.locator('[data-article="planet-formation"] img').getAttribute('src');
     assert(src === '/research/planet-formation/cover-es.webp', 'ruta de portada no convertida: ' + src);
     assert(await page.locator('[data-article="planet-formation"] img').evaluate((i) => i.complete && i.naturalWidth > 0), 'portada no carga');
+    await page.locator('[data-article="gravitational-waves"]').getByRole('link', { name: 'Código LaTeX' }).waitFor();
+    await noSignIn(page);
   });
 
   await step('"Citar" copia el BibTeX correspondiente', async () => {
@@ -157,57 +116,89 @@ try {
     assert((await page.locator('[data-side=left] input[inputmode=numeric]').inputValue()) === '1', 'no está en la página 1');
   });
 
-  await step('"Leer EN y ES lado a lado" abre dos paneles', async () => {
+  await step('"Leer EN y ES lado a lado" abre dos PDFs', async () => {
     await page.goto(BASE + '/');
     await page.locator('[data-article="gravitational-waves"]').getByRole('link', { name: 'Leer EN y ES lado a lado' }).click();
     await canvasPainted(page, '[data-side=left] canvas');
     await canvasPainted(page, '[data-side=right] canvas');
     const u = decodeURIComponent(page.url());
     assert(u.includes('izq=research:gravitational-waves:en') && u.includes('der=research:gravitational-waves:es'), u);
+    assert((await page.locator('[data-side=left] h2').innerText()).includes('(EN)'), 'panel izquierdo no es EN');
     assert((await page.locator('[data-side=right] h2').innerText()).includes('(ES)'), 'panel derecho no es ES');
   });
 
-  await step('Drive en la URL sin sesión pide iniciar sesión y luego abre el archivo', async () => {
-    await page.goto(BASE + '/ver?izq=research:planet-formation:en&der=drive:D1');
-    await page.locator('[data-side=right]').getByText('Inicia sesión para abrirlo').waitFor();
-    await canvasPainted(page, '[data-side=left] canvas');
-    await page.locator('[data-side=right]').getByRole('button', { name: 'Iniciar sesión con Google' }).click();
+  await step('la URL restaura el estado (archivos y páginas)', async () => {
+    await page.goto(BASE + '/ver?izq=research:gravitational-waves:en&der=research:gravitational-waves:es&pi=3&pd=5');
     await canvasPainted(page, '[data-side=right] canvas');
-    assert((await page.locator('[data-side=right] h2').innerText()) === 'Mecánica clásica.pdf', 'no abrió D1');
+    await page.waitForFunction(() => document.querySelector('[data-side=left] input[inputmode=numeric]')?.value === '3');
+    await page.waitForFunction(() => document.querySelector('[data-side=right] input[inputmode=numeric]')?.value === '5');
+    await page.reload();
+    await page.waitForFunction(() => document.querySelector('[data-side=left] input[inputmode=numeric]')?.value === '3');
+    await page.waitForFunction(() => document.querySelector('[data-side=right] input[inputmode=numeric]')?.value === '5');
+    assert((await page.locator('[data-side=right] h2').innerText()).includes('(ES)'), 'perdió el panel derecho');
+  });
+
+  await step('un enlace viejo (drive:…) muestra «ya no está disponible» sin romper el otro panel', async () => {
+    await page.goto(BASE + '/ver?izq=research:planet-formation:en&der=drive:D1');
+    await page.locator('[data-side=right]').getByText('Este archivo ya no está disponible').waitFor();
+    await canvasPainted(page, '[data-side=left] canvas');
     assert((await page.locator('[data-side=left] h2').innerText()).includes('Planet formation'), 'perdió el panel izquierdo');
+    await noSignIn(page);
   });
   await pub.close();
 
-  // ======== 2. Biblioteca con sesión simulada ========
-  console.log('Biblioteca de Drive (sesión simulada)');
-  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
-  await fakeGoogle(ctx);
+  // ======== 2. Mi biblioteca y carpeta local (sin File System Access API) ========
+  console.log('Mi biblioteca y carpeta local');
+  const ctx = await newContext();
+  await withoutDirectoryPicker(ctx);
   page = await newPage(ctx);
   await page.goto(BASE + '/biblioteca');
 
-  await step('iniciar sesión y cargar el árbol de carpetas', async () => {
-    await page.getByRole('button', { name: 'Iniciar sesión con Google' }).click();
-    await page.getByRole('tree').getByRole('button', { name: /Física/ }).waitFor();
-    await page.getByRole('tree').getByRole('button', { name: /Matemáticas/ }).waitFor();
-    await page.getByRole('button', { name: /Cerrar sesión \(Marcus\)/ }).waitFor();
-    await page.getByRole('tree').getByRole('button', { name: /Física/ }).click();
-    await page.getByRole('tree').getByRole('button', { name: /Cuántica/ }).click(); // anidada
-    await page.locator('[data-entry=D2]').waitFor();
-    await page.locator('[data-entry=D5] img').waitFor();
-    const crumbs = await page.getByRole('navigation', { name: 'Ruta' }).innerText();
-    assert(crumbs.includes('Biblioteca') && crumbs.includes('Física') && crumbs.includes('Cuántica'), 'ruta: ' + crumbs);
+  await step('muestra «Mis artículos» y «Carpeta local» sin pedir nada', async () => {
+    const arts = page.getByRole('list', { name: 'Mis artículos' });
+    await arts.locator('[data-entry]').nth(1).waitFor();
+    assert(await arts.locator('[data-entry]').count() === 2, 'faltan artículos');
+    await page.getByRole('heading', { name: 'Carpeta local' }).waitFor();
+    await page.getByText('no se suben a ningún lado').waitFor();
+    await page.getByText('no puede recordar carpetas').waitFor(); // explicación de la alternativa
+    await noSignIn(page);
   });
 
-  await step('paginación con pageToken en carpetas grandes', async () => {
-    await page.getByRole('tree').getByRole('button', { name: /Matemáticas/ }).click();
-    await page.locator('[data-entry=D3]').waitFor();
-    const before = await page.locator('[data-entry]').count();
-    await page.getByRole('button', { name: 'Cargar más' }).click();
-    await page.waitForFunction((n) => document.querySelectorAll('[data-entry]').length > n, before);
-    assert(await page.locator('[data-entry]').count() === 231, 'faltan elementos: ' + (await page.locator('[data-entry]').count()));
+  await step('comparar un artículo desde Mi biblioteca (EN y ES lado a lado)', async () => {
+    await page.locator('[data-entry="gravitational-waves:es"]').getByRole('button', { name: /Acciones/ }).click();
+    await page.getByRole('menuitem', { name: 'Leer EN y ES lado a lado' }).click();
+    await canvasPainted(page, '[data-side=left] canvas');
+    await canvasPainted(page, '[data-side=right] canvas');
+    await page.goto(BASE + '/biblioteca');
+  });
+
+  await step('elegir archivos sueltos con el input múltiple', async () => {
+    await page.locator('[data-testid=local-files]').setInputFiles([
+      { name: 'Física cuántica.pdf', mimeType: 'application/pdf', buffer: makePdf(3, 'Suelto') },
+      { name: 'apuntes.md', mimeType: 'text/markdown', buffer: Buffer.from('# Apuntes sueltos\n\nTexto.') },
+    ]);
+    await page.locator('[data-entry="apuntes.md"]').getByRole('button', { name: /Abrir/ }).first().click();
+    await page.locator('[data-side=left] .markdown h1').getByText('Apuntes sueltos').waitFor();
+    await page.goBack();
+    await page.locator('[data-entry="Física cuántica.pdf"]').getByRole('button', { name: /Abrir/ }).first().click();
+    await canvasPainted(page, '[data-side=left] canvas');
+    await page.goto(BASE + '/biblioteca'); // recargar pierde los archivos sueltos: se vuelve a elegir
+  });
+
+  await step('elegir una carpeta: árbol de subcarpetas y ruta', async () => {
+    await page.locator('[data-testid=local-dir]').setInputFiles(LIB);
+    const tree = page.getByRole('tree');
+    await tree.getByRole('button', { name: /Fisica/ }).click();
+    await tree.getByRole('button', { name: /Cuantica/ }).click(); // anidada
+    await page.locator('[data-entry="Fisica/Cuantica/Libro grande.pdf"]').waitFor();
+    const crumbs = await page.getByRole('navigation', { name: 'Ruta' }).innerText();
+    assert(crumbs.includes('Mis libros') && crumbs.includes('Fisica') && crumbs.includes('Cuantica'), 'ruta: ' + crumbs);
   });
 
   await step('vista de lista, filtro por tipo y orden', async () => {
+    await page.getByRole('tree').getByRole('button', { name: /Matematicas/ }).click();
+    await page.locator('[data-entry="Matematicas/Algebra lineal.pdf"]').waitFor();
+    assert(await page.locator('[data-entry]').count() === 31 + 2, 'elementos: ' + await page.locator('[data-entry]').count()); // + 2 artículos
     await page.getByRole('button', { name: /Lista/ }).click();
     await page.locator('table tbody tr').first().waitFor();
     await page.selectOption('#type', 'pdf');
@@ -216,42 +207,33 @@ try {
     await page.selectOption('#sort', 'name');
     await page.getByRole('button', { name: '↑' }).click();
     const first = await page.locator('tbody tr').first().innerText();
-    assert(first.includes('Apunte 229'), 'orden descendente: ' + first);
+    assert(first.includes('Apunte 29'), 'orden descendente: ' + first);
     await page.getByRole('button', { name: /Cuadrícula/ }).click();
     await page.getByRole('button', { name: '↓' }).click();
   });
 
-  await step('búsqueda en la carpeta actual y en toda la biblioteca', async () => {
+  await step('búsqueda por nombre en la carpeta actual y en toda la carpeta', async () => {
     await page.fill('#q', 'grande');
-    await page.getByText('Sin resultados.').waitFor(); // no está en Matemáticas
+    await page.getByText('Sin resultados.').waitFor(); // no está en Matematicas
     await page.selectOption('#scope', 'all');
-    await page.locator('[data-entry=D2]').waitFor();
-    assert((await page.locator('[data-entry=D2]').innerText()).includes('Física / Cuántica'), 'falta la ruta del resultado');
-    const searchCall = state.driveCalls.map((c) => new URL('https://x' + c).searchParams)
-      .find((sp) => (sp.get('q') || '').includes("name contains 'grande'") && sp.get('q').includes("'F2' in parents") && sp.get('q').includes("'ROOT' in parents"));
-    assert(searchCall && searchCall.get('supportsAllDrives') === 'true' && searchCall.get('includeItemsFromAllDrives') === 'true', 'la búsqueda no usa la raíz/subcarpetas o allDrives');
+    const hit = page.locator('[data-entry="Fisica/Cuantica/Libro grande.pdf"]');
+    await hit.waitFor();
+    assert((await hit.innerText()).includes('Fisica / Cuantica'), 'falta la ruta del resultado');
     await page.fill('#q', '');
   });
 
-  await step('abrir un PDF de Drive en el visor (descarga con alt=media y token)', async () => {
-    await page.getByRole('tree').getByRole('button', { name: /Física/ }).click();
-    await page.locator('[data-entry=D1]').getByRole('button', { name: /Abrir/ }).first().click();
-    await page.waitForURL(/drive%3AD1|drive:D1/);
+  await step('pantalla dividida mezcla un artículo y un archivo local', async () => {
+    await page.getByRole('tree').getByRole('button', { name: /Fisica/ }).first().click();
+    await page.locator('[data-entry="Fisica/Mecanica clasica.pdf"]').getByRole('button', { name: /Abrir/ }).first().click();
+    await page.waitForURL(/local/);
     await canvasPainted(page, '[data-side=left] canvas');
-    assert(state.driveCalls.some((c) => c.startsWith('/drive/v3/files/D1?alt=media')), 'no descargó con alt=media');
-  });
-
-  await step('markdown y archivos de Google muestran contenido o "Abrir en Drive"', async () => {
-    await page.goto(BASE + '/ver?izq=drive:D4&der=drive:D6');
-    await page.locator('[data-side=left] .markdown h1').getByText('Notas de prueba').waitFor();
-    await page.locator('[data-side=right]').getByRole('link', { name: /Abrir en Drive/ }).first().waitFor();
-  });
-
-  await step('pantalla dividida mezcla un artículo y un archivo de Drive', async () => {
-    await page.goto(BASE + '/ver?izq=research:planet-formation:en&der=drive:D1');
-    await canvasPainted(page, '[data-side=left] canvas');
+    await page.getByRole('button', { name: /Alternar pantalla dividida/ }).click();
+    await page.locator('[data-side=right]').getByRole('button', { name: 'Elige un archivo' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /Planet formation: a review\s*EN/ }).click();
     await canvasPainted(page, '[data-side=right] canvas');
-    assert((await page.locator('[data-side=right] h2').innerText()) === 'Mecánica clásica.pdf', 'derecha');
+    assert((await page.locator('[data-side=left] h2').innerText()) === 'Mecanica clasica.pdf', 'izquierda');
+    const sp = new URL(page.url()).searchParams;
+    assert(sp.get('izq') === 'local:Fisica/Mecanica clasica.pdf' && sp.get('der') === 'research:planet-formation:en', page.url());
   });
 
   await step('el divisor llega al 20 % y vuelve a 50/50', async () => {
@@ -266,24 +248,15 @@ try {
     assert(await sep.getAttribute('aria-valuenow') === '50', 'no volvió a 50');
   });
 
-  await step('la URL restaura el estado (archivos y páginas)', async () => {
-    await page.goto(BASE + '/ver?izq=research:gravitational-waves:en&der=drive:D1&pi=3&pd=5');
-    await canvasPainted(page, '[data-side=right] canvas');
-    await page.waitForFunction(() => document.querySelector('[data-side=left] input[inputmode=numeric]')?.value === '3');
-    await page.waitForFunction(() => document.querySelector('[data-side=right] input[inputmode=numeric]')?.value === '5');
-    await page.reload();
-    await page.waitForFunction(() => document.querySelector('[data-side=right] input[inputmode=numeric]')?.value === '5');
-  });
-
   await step('Ctrl/Cmd+\\ alterna la pantalla dividida y ←/→ cambian de página', async () => {
     await page.locator('[data-side=left] [role=img]').first().click();
     await page.keyboard.press('ArrowRight');
-    await page.waitForFunction(() => document.querySelector('[data-side=left] input[inputmode=numeric]')?.value === '4');
+    await page.waitForFunction(() => document.querySelector('[data-side=left] input[inputmode=numeric]')?.value === '2');
     await page.keyboard.press('Control+Backslash');
     await page.waitForFunction(() => !new URL(location.href).searchParams.has('der'));
     assert(await page.getByRole('separator').count() === 0, 'sigue dividido');
     await page.keyboard.press('Control+Backslash');
-    await page.waitForFunction(() => new URL(location.href).searchParams.get('der') === 'drive:D1');
+    await page.waitForFunction(() => new URL(location.href).searchParams.get('der') === 'research:planet-formation:en');
     await canvasPainted(page, '[data-side=right] canvas');
   });
 
@@ -294,32 +267,29 @@ try {
     assert(focused === 'right:search', focused);
   });
 
-  await step('el token caducado se renueva sin perder el panel abierto', async () => {
-    const reqBefore = await page.evaluate(() => (window.__tokenRequests || []).length);
-    state.expireNext = true; state.allow401 = true;
-    await page.locator('[data-side=right]').getByRole('button', { name: /Cambiar archivo/ }).click();
-    await page.getByRole('searchbox', { name: 'Buscar en la biblioteca' }).fill('lgebra');
-    await page.getByRole('button', { name: /Álgebra lineal\.pdf/ }).click();
-    await page.waitForFunction(() => document.querySelector('[data-side=right] h2')?.textContent === 'Álgebra lineal.pdf');
-    await canvasPainted(page, '[data-side=right] canvas');
-    const reqs = await page.evaluate(() => window.__tokenRequests);
-    assert(reqs.length > reqBefore && reqs.at(-1) === 'none', 'no renovó en silencio: ' + JSON.stringify(reqs));
-    assert((await page.locator('[data-side=left] h2').innerText()).includes('Gravitational'), 'perdió el panel izquierdo');
-    state.allow401 = false;
-  });
-
   await step('favoritos, recientes y última página se guardan en localStorage', async () => {
-    await page.locator('[data-side=left]').getByRole('button', { name: 'Añadir a favoritos' }).click();
+    await page.locator('[data-side=right]').getByRole('button', { name: 'Añadir a favoritos' }).click();
+    // La última página se guarda con un pequeño retardo (para no escribir en cada desplazamiento).
+    await page.waitForFunction(() => (JSON.parse(localStorage.getItem('lib.progress') || '{}')['local:Fisica/Mecanica clasica.pdf'] || 0) >= 2, null, { timeout: 5000 });
     const ls = await page.evaluate(() => ({ f: localStorage.getItem('lib.favorites'), r: localStorage.getItem('lib.recents'), p: localStorage.getItem('lib.progress') }));
-    assert(ls.f.includes('research:gravitational-waves:en'), 'favorito');
-    assert(ls.r.includes('drive:D3') && ls.r.includes('drive:D1'), 'recientes');
-    assert(JSON.parse(ls.p)['research:gravitational-waves:en'] >= 3, 'progreso: ' + ls.p);
+    assert(ls.f.includes('research:planet-formation:en'), 'favorito');
+    assert(ls.r.includes('local:Fisica/Mecanica clasica.pdf'), 'recientes');
+    assert(JSON.parse(ls.p)['local:Fisica/Mecanica clasica.pdf'] >= 2, 'progreso: ' + ls.p);
     await page.goto(BASE + '/biblioteca?vista=favorites');
-    await page.getByText('Gravitational waves').first().waitFor();
+    await page.getByText('Planet formation').first().waitFor();
   });
 
-  await step('un libro de 800 páginas no traba el navegador', async () => {
-    await page.goto(BASE + '/ver?izq=drive:D2');
+  await step('un archivo local sin la carpeta abierta pide volver a abrirla', async () => {
+    await page.goto(BASE + '/ver?izq=local:Fisica/Mecanica clasica.pdf');
+    await page.locator('[data-side=left]').getByText('Vuelve a abrir la carpeta').waitFor();
+  });
+
+  await step('un libro local de 800 páginas no traba el navegador', async () => {
+    await page.goto(BASE + '/biblioteca');
+    await page.locator('[data-testid=local-dir]').setInputFiles(LIB);
+    await page.fill('#q', 'grande');
+    await page.selectOption('#scope', 'all');
+    await page.locator('[data-entry="Fisica/Cuantica/Libro grande.pdf"]').getByRole('button', { name: /Abrir/ }).first().click();
     await canvasPainted(page, '[data-side=left] canvas');
     await page.waitForFunction(() => document.querySelector('[data-side=left] form span')?.textContent?.includes('800'));
     const input = page.locator('[data-side=left] input[inputmode=numeric]');
@@ -328,7 +298,6 @@ try {
     await canvasPainted(page, '[data-side=left] [aria-label="Página 790"] canvas');
     const pagesInDom = await page.locator('[data-side=left] [role=img]').count();
     assert(pagesInDom < 15, `demasiadas páginas en el DOM: ${pagesInDom}`);
-    // Desplazamiento rápido: el hilo principal debe seguir respondiendo.
     const worst = await page.evaluate(async () => {
       const el = document.querySelector('[data-side=left] [tabindex="0"][aria-label*="Página"]');
       let worst = 0;
@@ -345,13 +314,75 @@ try {
   });
   await ctx.close();
 
-  // ======== 3. Consola ========
+  // ======== 3. Con File System Access API (Chrome/Edge) ========
+  console.log('Carpeta local con File System Access API');
+  const fsa = await newContext();
+  page = await newPage(fsa);
+  await page.goto(BASE + '/biblioteca');
+  await step('ofrece «Abrir carpeta local» en lugar del input', async () => {
+    await page.getByRole('button', { name: /Abrir carpeta local/ }).waitFor();
+    assert(await page.locator('[data-testid=local-files]').count() === 0, 'muestra el input alternativo');
+  });
+  await fsa.close();
+
+  // ======== 4. Sin conexión (PWA) ========
+  console.log('Sin conexión');
+  const off = await newContext();
+  page = await newPage(off);
+  await step('primera visita: el service worker precachea la app y los artículos', async () => {
+    await page.goto(BASE + '/');
+    await page.locator('[data-article]').nth(1).waitFor();
+    await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 30000 });
+    const cached = await page.evaluate(async () => {
+      const names = await caches.keys();
+      const urls = [];
+      for (const n of names) for (const r of await (await caches.open(n)).keys()) urls.push(new URL(r.url).pathname);
+      return urls;
+    });
+    for (const p of ['/index.html', '/research/research.json', '/research/citations.bib', '/research/gravitational-waves/latex-source.zip',
+      '/research/planet-formation/planet-formation-review-v1.1-en.pdf', '/research/gravitational-waves/cover-es.webp'])
+      assert(cached.includes(p), 'no está en caché: ' + p);
+    assert(cached.some((u) => /pdf\.worker\.min-.*\.mjs$/.test(u)), 'falta el worker de PDF.js');
+    const manifest = await page.evaluate(() => fetch('/manifest.webmanifest').then((r) => r.json()));
+    assert(manifest.name === 'Biblioteca de Marcus' && manifest.short_name === 'Biblioteca' && manifest.display === 'standalone' && manifest.start_url === '/', 'manifiesto');
+    assert(['192x192', '512x512'].every((s) => manifest.icons.some((i) => i.sizes === s)), 'íconos del manifiesto');
+  });
+
+  await off.setOffline(true);
+  await step('sin red: la portada abre y muestra «Sin conexión»', async () => {
+    const r = await page.goto(BASE + '/');
+    assert(r.fromServiceWorker(), 'la portada no vino del service worker');
+    await page.locator('[data-article]').nth(1).waitFor();
+    await page.getByText('Sin conexión').first().waitFor();
+    assert(await page.locator('[data-article="planet-formation"] img').evaluate((i) => i.complete && i.naturalWidth > 0), 'portada sin conexión');
+  });
+  await step('sin red: /biblioteca abre', async () => {
+    const r = await page.goto(BASE + '/biblioteca');
+    assert(r.fromServiceWorker(), 'no vino del service worker');
+    await page.getByRole('list', { name: 'Mis artículos' }).locator('[data-entry]').nth(1).waitFor();
+  });
+  await step('sin red: un artículo abre en el visor (EN y ES lado a lado)', async () => {
+    const r = await page.goto(BASE + '/ver?izq=research:gravitational-waves:en&der=research:gravitational-waves:es&pd=2');
+    assert(r.fromServiceWorker(), 'no vino del service worker');
+    await canvasPainted(page, '[data-side=left] canvas');
+    await canvasPainted(page, '[data-side=right] canvas');
+    await page.waitForFunction(() => document.querySelector('[data-side=right] input[inputmode=numeric]')?.value === '2');
+  });
+  await off.setOffline(false);
+  await off.close();
+
+  // ======== 5. Consola y red ========
   await step('no hay errores en la consola', async () => {
     assert(!errors.length, errors.join('\n'));
+  });
+  await step('no hay peticiones a servidores externos (ni Google)', async () => {
+    assert(!externalRequests.length, externalRequests.join('\n'));
   });
 } finally {
   await browser.close();
   server.kill();
+  rmSync(DIR, { recursive: true, force: true });
 }
 console.log(`\n${passed} correctas, ${failures} fallidas`);
 process.exit(failures ? 1 : 0);
