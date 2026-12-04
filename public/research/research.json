@@ -1,0 +1,72 @@
+{
+  "author": "Marcus Escalona",
+  "updated": "2026-12-03",
+  "articles": [
+    {
+      "id": "planet-formation",
+      "type": "Review article",
+      "version": "1.1",
+      "date": "2026-12",
+      "firstPublished": "2026-11",
+      "pages": { "en": 25, "es": 26 },
+      "figures": 15,
+      "references": 107,
+      "doi": null,
+      "title": {
+        "en": "Planet Formation: From Collapsing Cloud Cores to Mature Planetary Systems",
+        "es": "Formación planetaria: de los núcleos de nubes en colapso a los sistemas planetarios maduros",
+        "it": "Formazione planetaria: dai nuclei di nubi in collasso ai sistemi planetari maturi",
+        "ca": "Formació planetària: dels nuclis de núvols en col·lapse als sistemes planetaris madurs"
+      },
+      "summary": {
+        "en": "A review that follows planet formation from the collapse of a cloud core to mature planetary systems: disks, dust growth and drift, planetesimals, pebble accretion, giant planets, migration and exoplanet demographics. It includes 15 original figures built from analytic models, and every number was recalculated independently.",
+        "es": "Una revisión que sigue la formación planetaria desde el colapso de un núcleo de nube hasta los sistemas planetarios maduros: discos, crecimiento y deriva del polvo, planetesimales, acreción de guijarros, planetas gigantes, migración y demografía de exoplanetas. Incluye 15 figuras originales construidas a partir de modelos analíticos, y todas las cifras se recalcularon de forma independiente.",
+        "it": "Una rassegna che segue la formazione planetaria dal collasso di un nucleo di nube fino ai sistemi planetari maturi: dischi, crescita e deriva della polvere, planetesimi, accrescimento di ciottoli, pianeti giganti, migrazione e demografia degli esopianeti. Include 15 figure originali costruite da modelli analitici, e tutti i valori sono stati ricalcolati in modo indipendente.",
+        "ca": "Una revisió que segueix la formació planetària des del col·lapse d'un nucli de núvol fins als sistemes planetaris madurs: discos, creixement i deriva de la pols, planetesimals, acreció de còdols, planetes gegants, migració i demografia d'exoplanetes. Inclou 15 figures originals construïdes a partir de models analítics, i totes les xifres s'han recalculat de manera independent."
+      },
+      "keywords": ["planet formation", "protoplanetary disks", "planetesimals", "pebble accretion", "streaming instability", "giant planets", "planet migration", "exoplanets"],
+      "files": {
+        "en": "assets/research/planet-formation/planet-formation-review-v1.1-en.pdf",
+        "es": "assets/research/planet-formation/formacion-planetaria-revision-v1.1-es.pdf"
+      },
+      "covers": {
+        "en": "assets/research/planet-formation/cover-en.webp",
+        "es": "assets/research/planet-formation/cover-es.webp"
+      },
+      "changes": "v1.1 corrects the Bondi/Hill pebble-accretion regimes, the Type I torque (Eq. 30), the streaming-instability threshold (Fig. 8a) and 11 smaller items; see the version history at the end of each PDF."
+    },
+    {
+      "id": "gravitational-waves",
+      "type": "Synthesis review",
+      "version": "1.0",
+      "date": "2026-12",
+      "firstPublished": "2026-12",
+      "pages": { "en": 12, "es": 13 },
+      "figures": 4,
+      "references": 17,
+      "doi": null,
+      "title": {
+        "en": "Gravitational Waves: From Einstein’s Equations to Detection",
+        "es": "Ondas gravitacionales: de las ecuaciones de Einstein a la detección",
+        "it": "Onde gravitazionali: dalle equazioni di Einstein alla rivelazione",
+        "ca": "Ones gravitacionals: de les equacions d'Einstein a la detecció"
+      },
+      "summary": {
+        "en": "An undergraduate-level synthesis of gravitational-wave physics: linearized Einstein equations, the two polarizations, the quadrupole formula, the inspiral, merger and ringdown of compact binaries, the Hulse–Taylor pulsar and detection with laser interferometers. Every number taken from the sources was recalculated, and the discrepancies are documented.",
+        "es": "Una síntesis, a nivel de licenciatura, de la física de las ondas gravitacionales: ecuaciones de Einstein linealizadas, las dos polarizaciones, la fórmula del cuadrupolo, la espiral, fusión y ringdown de binarias compactas, el púlsar de Hulse–Taylor y la detección con interferómetros láser. Todas las cifras de las fuentes se recalcularon y las discrepancias quedan documentadas.",
+        "it": "Una sintesi, a livello di laurea triennale, della fisica delle onde gravitazionali: equazioni di Einstein linearizzate, le due polarizzazioni, la formula del quadrupolo, spiraleggiamento, fusione e ringdown delle binarie compatte, la pulsar di Hulse–Taylor e la rivelazione con interferometri laser. Tutti i valori delle fonti sono stati ricalcolati e le discrepanze sono documentate.",
+        "ca": "Una síntesi, a nivell de grau, de la física de les ones gravitacionals: equacions d'Einstein linealitzades, les dues polaritzacions, la fórmula del quadrupol, l'espiral, la fusió i el ringdown de binàries compactes, el púlsar de Hulse–Taylor i la detecció amb interferòmetres làser. Totes les xifres de les fonts s'han recalculat i les discrepàncies queden documentades."
+      },
+      "keywords": ["gravitational waves", "general relativity", "quadrupole formula", "compact binaries", "PSR B1913+16", "LIGO", "interferometry"],
+      "files": {
+        "en": "assets/research/gravitational-waves/gravitational-waves-review-v1.0-en.pdf",
+        "es": "assets/research/gravitational-waves/ondas-gravitacionales-revision-v1.0-es.pdf"
+      },
+      "covers": {
+        "en": "assets/research/gravitational-waves/cover-en.webp",
+        "es": "assets/research/gravitational-waves/cover-es.webp"
+      },
+      "source": "assets/research/gravitational-waves/latex-source.zip"
+    }
+  ]
+}
