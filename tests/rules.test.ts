@@ -21,13 +21,14 @@ beforeEach(async () => {
   await env.clearFirestore();
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
-    await setDoc(doc(db, 'files/pub'), { title: 'Artículo', visibility: 'public', trashed: false });
-    await setDoc(doc(db, 'files/priv'), { title: 'Libro', visibility: 'private', trashed: false });
+    await setDoc(doc(db, 'files/pub'), { title: 'Artículo', visibility: 'public', trashed: false, storagePath: 'files/pub/v/2/a.pdf', thumbPath: 'files/pub/thumb.jpg' });
+    await setDoc(doc(db, 'files/priv'), { title: 'Libro', visibility: 'private', trashed: false, storagePath: 'files/priv/v/1/b.pdf' });
     await setDoc(doc(db, 'files/pubTrash'), { title: 'x', visibility: 'public', trashed: true });
     const st = ctx.storage();
-    await uploadString(ref(st, 'files/pub/a.pdf'), 'pdf');
-    await uploadString(ref(st, 'files/priv/b.pdf'), 'pdf');
-    await uploadString(ref(st, 'files/pub/versions/1/a.pdf'), 'old');
+    await uploadString(ref(st, 'files/pub/v/2/a.pdf'), 'pdf');
+    await uploadString(ref(st, 'files/pub/thumb.jpg'), 'jpg');
+    await uploadString(ref(st, 'files/priv/v/1/b.pdf'), 'pdf');
+    await uploadString(ref(st, 'files/pub/v/1/a.pdf'), 'old');
   });
 });
 
@@ -66,11 +67,12 @@ describe('Firestore', () => {
 });
 
 describe('Storage', () => {
-  it('sin sesión descarga público', () => assertSucceeds(getBytes(ref(anon().storage(), 'files/pub/a.pdf'))));
-  it('sin sesión NO descarga privado', () => assertFails(getBytes(ref(anon().storage(), 'files/priv/b.pdf'))));
+  it('sin sesión descarga público', () => assertSucceeds(getBytes(ref(anon().storage(), 'files/pub/v/2/a.pdf'))));
+  it('sin sesión NO descarga privado', () => assertFails(getBytes(ref(anon().storage(), 'files/priv/v/1/b.pdf'))));
   it('sin sesión NO descarga versiones antiguas', () =>
-    assertFails(getBytes(ref(anon().storage(), 'files/pub/versions/1/a.pdf'))));
-  it('admin descarga privado', () => assertSucceeds(getBytes(ref(admin().storage(), 'files/priv/b.pdf'))));
+    assertFails(getBytes(ref(anon().storage(), 'files/pub/v/1/a.pdf'))));
+  it('sin sesión descarga miniatura pública', () => assertSucceeds(getBytes(ref(anon().storage(), 'files/pub/thumb.jpg'))));
+  it('admin descarga privado', () => assertSucceeds(getBytes(ref(admin().storage(), 'files/priv/v/1/b.pdf'))));
   it('admin sube', () => assertSucceeds(uploadString(ref(admin().storage(), 'files/nuevo/c.pdf'), 'x')));
   it('otro usuario NO sube', () => assertFails(uploadString(ref(intruder().storage(), 'files/nuevo/c.pdf'), 'x')));
 });

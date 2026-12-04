@@ -1,5 +1,5 @@
 rules_version = '2';
-// Rutas: files/{fileId}/...  (archivo, versiones anteriores y miniatura)
+// Rutas: files/{fileId}/v/{versionId}/{nombre} y files/{fileId}/thumb.jpg
 // La visibilidad se lee del documento de Firestore files/{fileId} (fuente única de verdad).
 service firebase.storage {
   match /b/{bucket}/o {
@@ -8,16 +8,16 @@ service firebase.storage {
         && request.auth.token.email == 'marcuspicazo@outlook.com'
         && request.auth.token.email_verified == true;
     }
-    function isPublic(fileId) {
-      let doc = firestore.get(/databases/(default)/documents/files/$(fileId));
-      return doc != null && doc.data.visibility == 'public' && doc.data.trashed == false;
-    }
-    // Versiones anteriores: solo el administrador.
-    match /files/{fileId}/versions/{rest=**} {
-      allow read, write: if isAdmin();
+    // Público solo si el documento es público, no está en la papelera y el objeto
+    // es exactamente la versión vigente (storagePath) o su miniatura (thumbPath).
+    // Las versiones anteriores quedan siempre privadas.
+    function isPublicObject(fileId) {
+      let d = firestore.get(/databases/(default)/documents/files/$(fileId)).data;
+      return d.visibility == 'public' && d.trashed == false
+        && (d.storagePath == resource.name || d.get('thumbPath', '') == resource.name);
     }
     match /files/{fileId}/{rest=**} {
-      allow read: if isAdmin() || (!resource.name.matches('files/[^/]+/versions/.*') && isPublic(fileId));
+      allow read: if isAdmin() || isPublicObject(fileId);
       allow write: if isAdmin();
     }
     match /{allPaths=**} {
