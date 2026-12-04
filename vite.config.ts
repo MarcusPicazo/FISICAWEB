@@ -38,6 +38,10 @@ export default defineConfig({
         // Abrir directamente un archivo (/research/x.pdf, /sw.js…) no debe devolver la app.
         navigateFallbackDenylist: [/^\/research\//, /\.[a-z0-9]+$/i],
         cleanupOutdatedCaches: true,
+        // El service worker nuevo se activa y controla las pestañas abiertas en cuanto termina de
+        // precachear: la primera visita ya queda lista para usarse sin conexión.
+        skipWaiting: true,
+        clientsClaim: true,
       },
     }),
   ],

@@ -122,8 +122,12 @@ export default function LibraryPage() {
   const contextOf = (e: Entry) => (searching && scope === 'all' && e.parentId ? (pathTo(tree, e.parentId).map((f) => f.name).join(' / ') || provider?.rootName) : undefined);
 
   // ---- Carpeta local ----
-  const onFiles = (list: FileList | null) => {
-    if (list?.length) { openFileList(list, t.localFolder); set((p) => { p.delete('carpeta'); p.delete('vista'); }); }
+  const onFiles = (input: HTMLInputElement) => {
+    const list = input.files ? Array.from(input.files) : [];
+    // Se vacía el input: así se puede volver a elegir lo mismo y el navegador no guarda
+    // la lista de archivos en el historial de la pestaña.
+    input.value = '';
+    if (list.length) { openFileList(list, t.localFolder); set((p) => { p.delete('carpeta'); p.delete('vista'); }); }
   };
   const openLocal = async () => { if (await openDirectory()) { setSavedName(getLocalIndex()?.name ?? null); set((p) => { p.delete('carpeta'); p.delete('vista'); }); } };
   const reopen = async () => { await reopenSavedFolder(true); };
@@ -136,11 +140,11 @@ export default function LibraryPage() {
     <div className="space-y-2">
       <div className="flex flex-wrap gap-2">
         <label className="btn-primary cursor-pointer">📄 {t.openLocalFiles}
-          <input type="file" multiple className="sr-only" data-testid="local-files" onChange={(e) => onFiles(e.target.files)} />
+          <input type="file" multiple className="sr-only" data-testid="local-files" onChange={(e) => onFiles(e.target)} />
         </label>
         {supportsFolderInput() && (
           <label className="btn cursor-pointer">📁 {t.openLocalDir}
-            <input type="file" multiple className="sr-only" data-testid="local-dir" {...{ webkitdirectory: '' }} onChange={(e) => onFiles(e.target.files)} />
+            <input type="file" multiple className="sr-only" data-testid="local-dir" {...{ webkitdirectory: '' }} onChange={(e) => onFiles(e.target)} />
           </label>
         )}
       </div>
