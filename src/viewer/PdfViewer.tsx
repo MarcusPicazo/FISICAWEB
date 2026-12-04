@@ -40,16 +40,17 @@ export const PdfViewer = forwardRef<ViewerApi, Props>(function PdfViewer({ src, 
   const restored = useRef(false);
   const ignoreScroll = useRef(false);
 
-  // Cargar documento (streaming por rangos: no descarga entero un libro de 800 páginas)
+  // Cargar documento
   useEffect(() => {
     let cancelled = false; let task: { destroy(): Promise<void> } | null = null;
     setPdf(null); setError(null); restored.current = false;
     loadPdfjs().then(async (pdfjs) => {
       if (cancelled) return;
-      // URL pública: streaming por rangos (no descarga entero un libro de 800 páginas).
-      // Bytes (Drive/local): se pasa una copia porque PDF.js transfiere el búfer al worker.
+      // URL pública (artículos): una sola petición completa, sin rangos, para que el service worker
+      // pueda servir el PDF precacheado sin conexión. Bytes (carpeta local): se pasa una copia
+      // porque PDF.js transfiere el búfer al worker.
       const t = 'url' in src
-        ? pdfjs.getDocument({ url: src.url, disableAutoFetch: true, rangeChunkSize: 262144 })
+        ? pdfjs.getDocument({ url: src.url, disableRange: true })
         : pdfjs.getDocument({ data: src.data.slice() });
       task = t;
       const doc = await t.promise;

@@ -1,10 +1,10 @@
-export type Origin = 'research' | 'drive' | 'local';
+export type Origin = 'research' | 'local';
 export type Lang4 = 'en' | 'es' | 'it' | 'ca';
 export type Localized = Partial<Record<Lang4, string>>;
 
-/** Entrada de la biblioteca (archivo o carpeta) de Drive o de una carpeta local. */
+/** Entrada de la biblioteca: un artículo publicado o un archivo/carpeta de la carpeta local. */
 export interface Entry {
-  origin: 'drive' | 'local';
+  origin: Origin;
   id: string;
   name: string;
   mime: string;
@@ -12,11 +12,10 @@ export interface Entry {
   size?: number;
   modified?: string;
   thumb?: string;
-  webViewLink?: string;
   parentId?: string;
 }
 
-export interface FolderNode { id: string; name: string; parentId: string | null; webViewLink?: string }
+export interface FolderNode { id: string; name: string; parentId: string | null }
 
 export type ViewerKind = 'pdf' | 'image' | 'text' | 'markdown' | 'other';
 export function kindOf(f: { mime: string; name: string }): ViewerKind {
@@ -35,7 +34,8 @@ export function formatSize(bytes?: number): string {
   return `${(bytes / 1024 ** i).toFixed(i ? 1 : 0)} ${u[i]}`;
 }
 
-/** Referencia serializable en la URL: research:<id>:<lang> · drive:<fileId> · local:<ruta> */
+/** Referencia serializable en la URL: research:<id>:<lang> · local:<ruta>.
+ *  Cualquier otro origen (p. ej. enlaces antiguos) devuelve null: el panel muestra "ya no está disponible". */
 export interface FileRef { origin: Origin; id: string; lang?: 'en' | 'es' }
 export function parseRef(s: string | null): FileRef | null {
   if (!s) return null;
@@ -47,10 +47,10 @@ export function parseRef(s: string | null): FileRef | null {
     const [id, lang] = rest.split(':');
     return { origin, id, lang: lang === 'es' ? 'es' : 'en' };
   }
-  if (origin === 'drive' || origin === 'local') return { origin, id: rest };
+  if (origin === 'local') return { origin, id: rest };
   return null;
 }
 export function refString(r: FileRef): string {
   return r.origin === 'research' ? `research:${r.id}:${r.lang ?? 'en'}` : `${r.origin}:${r.id}`;
 }
-export const entryRef = (e: Entry): string => `${e.origin}:${e.id}`;
+export const entryRef = (e: Entry): string => (e.origin === 'research' ? `research:${e.id}` : `local:${e.id}`);

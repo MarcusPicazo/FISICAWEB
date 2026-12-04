@@ -3,7 +3,7 @@ import DOMPurify from 'dompurify';
 import { marked } from 'marked';
 import { Link } from 'react-router-dom';
 import { useI18n } from '../i18n';
-import { AuthNeeded, useAuth } from '../lib/google';
+import { reopenSavedFolder, savedFolderName } from '../lib/local';
 import { NeedsLocalFolder, downloadView, resolveRef, type ViewFile } from '../lib/resolve';
 import { isFavorite, loadProgress, pushRecent, saveProgress, toggleFavorite } from '../lib/store';
 import { parseRef } from '../lib/types';
@@ -22,12 +22,11 @@ interface Props {
 }
 
 type Content = { pdf: PdfSource } | { objectUrl: string } | { text: string } | { none: true };
-type Problem = null | 'auth' | 'local' | 'error';
+type Problem = null | 'gone' | 'local' | 'error';
 
 export const Panel = forwardRef<ViewerApi, Props>(function Panel(props, apiRef) {
   const { fileRef, page, side, active, onActivate, onPageChange, onScroll, onChangeFile, onClose } = props;
-  const { t, lang } = useI18n();
-  const auth = useAuth();
+  const { t } = useI18n();
   const [file, setFile] = useState<ViewFile | null | undefined>(undefined);
   const [content, setContent] = useState<Content | null>(null);
   const [startPage, setStartPage] = useState<number | null>(null);
@@ -35,23 +34,24 @@ export const Panel = forwardRef<ViewerApi, Props>(function Panel(props, apiRef) 
   const [fav, setFav] = useState(false);
   const root = useRef<HTMLElement>(null);
   const label = side === 'left' ? t.leftPanel : t.rightPanel;
-  // Si falta sesión, se reintenta cuando el usuario inicia sesión (sin perder el panel).
+  // Si el archivo es de la carpeta local y aún no está abierta, se reintenta al volver a abrirla.
   const [retry, setRetry] = useState(0);
-  useEffect(() => { if (problem === 'auth' && auth.status === 'signedIn') setRetry((r) => r + 1); }, [auth.status, problem]);
+  const [savedName, setSavedName] = useState<string | null>(null);
+  useEffect(() => { if (problem === 'local') savedFolderName().then(setSavedName); }, [problem]);
+  const reopen = async () => { if (await reopenSavedFolder(true)) setRetry((r) => r + 1); };
 
   useEffect(() => {
     let off = false; let objectUrl: string | null = null;
     setFile(undefined); setContent(null); setProblem(null); setStartPage(null);
     const ref = parseRef(fileRef);
-    if (!ref) { setFile(null); return; }
-    if (ref.origin === 'drive' && auth.status === 'signedOut') { setProblem('auth'); return; }
+    if (!ref) { if (fileRef) setProblem('gone'); else setFile(null); return; }
     (async () => {
       try {
-        const f = await resolveRef(ref, lang);
+        const f = await resolveRef(ref);
         if (off) return;
         setFile(f); setFav(isFavorite(f.key));
         setStartPage(page ?? loadProgress(f.key) ?? 1);
-        pushRecent({ key: f.key, name: f.title, mime: f.mime, size: f.size, thumb: f.thumb, webViewLink: f.webViewLink });
+        pushRecent({ key: f.key, name: f.title, mime: f.mime, size: f.size, thumb: f.thumb });
         let c: Content;
         if (f.kind === 'other') c = { none: true };
         else if (f.url && f.kind === 'pdf') c = { pdf: { url: f.url } };
@@ -66,7 +66,7 @@ export const Panel = forwardRef<ViewerApi, Props>(function Panel(props, apiRef) 
         if (!off) setContent(c);
       } catch (e) {
         if (off) return;
-        setProblem(e instanceof AuthNeeded ? 'auth' : e instanceof NeedsLocalFolder ? 'local' : 'error');
+        setProblem(e instanceof NeedsLocalFolder ? 'local' : 'error');
       }
     })();
     return () => { off = true; if (objectUrl) URL.revokeObjectURL(objectUrl); };
@@ -93,23 +93,24 @@ export const Panel = forwardRef<ViewerApi, Props>(function Panel(props, apiRef) 
       <header className="flex items-center gap-1 border-b border-slate-200 px-2 py-1 dark:border-slate-700">
         <h2 className="min-w-0 flex-1 truncate font-serif text-base" title={file?.title}>{file?.title || t.emptyPanel}</h2>
         {file && <button className="btn-ghost" aria-pressed={fav} title={fav ? t.unfavorite : t.favorite} aria-label={fav ? t.unfavorite : t.favorite}
-          onClick={() => { toggleFavorite({ key: file.key, name: file.title, mime: file.mime, size: file.size, thumb: file.thumb, webViewLink: file.webViewLink }); setFav(!fav); }}>{fav ? '★' : '☆'}</button>}
+          onClick={() => { toggleFavorite({ key: file.key, name: file.title, mime: file.mime, size: file.size, thumb: file.thumb }); setFav(!fav); }}>{fav ? '★' : '☆'}</button>}
         <button className="btn-ghost" onClick={onChangeFile} title={t.changeFile} aria-label={`${t.changeFile} (${label})`}>⇄<span className="hidden lg:inline"> {t.changeFile}</span></button>
         {file && file.kind !== 'other' && <button className="btn-ghost" onClick={() => downloadView(file)} title={t.download} aria-label={t.download}>⤓</button>}
-        {file?.webViewLink && <a className="btn-ghost" href={file.webViewLink} target="_blank" rel="noreferrer" title={t.openInDrive} aria-label={t.openInDrive}>↗</a>}
         <button className="btn-ghost" onClick={fullscreen} title={t.fullscreen} aria-label={`${t.fullscreen} (${label})`}>⛶</button>
         {onClose && <button className="btn-ghost" onClick={onClose} title={t.closePanel} aria-label={`${t.closePanel} (${label})`}>✕</button>}
       </header>
       <div className="min-h-0 flex-1">
-        {problem === 'auth' && (
+        {problem === 'gone' && (
           <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
-            <p>{t.signInToOpen}</p>
-            {auth.configured ? <button className="btn-primary" onClick={() => auth.signIn().catch(() => {})}>{t.signIn}</button> : <p role="alert">{t.notConfigured}</p>}
+            <p role="status">{t.fileGone}</p>
+            <button className="btn-primary" onClick={onChangeFile}>{t.chooseFile}</button>
           </div>
         )}
         {problem === 'local' && (
           <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
-            <p>{t.localGone}</p><Link className="btn" to="/biblioteca">{t.library}</Link>
+            <p>{t.localGone}</p>
+            {savedName && <button className="btn-primary" onClick={reopen}>{t.reopenFolder.replace('{name}', savedName)}</button>}
+            <Link className="btn" to="/biblioteca">{t.library}</Link>
           </div>
         )}
         {problem === 'error' && <p role="alert" className="p-6 text-red-700 dark:text-red-300">{t.notFound}</p>}
@@ -130,9 +131,7 @@ export const Panel = forwardRef<ViewerApi, Props>(function Panel(props, apiRef) 
         {file && content && 'none' in content && (
           <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
             <p>{t.downloadOnly}</p>
-            {file.webViewLink
-              ? <a className="btn-primary" href={file.webViewLink} target="_blank" rel="noreferrer">{t.openInDrive} ↗</a>
-              : <button className="btn-primary" onClick={() => downloadView(file)}>{t.download} {file.name}</button>}
+            <button className="btn-primary" onClick={() => downloadView(file)}>{t.download} {file.name}</button>
           </div>
         )}
       </div>

@@ -13,18 +13,20 @@ export function writeStr(key: string, v: string | null) {
 }
 
 /** Instantánea mínima para listar favoritos y recientes sin volver a pedir nada. */
-export interface Saved { key: string; name: string; mime: string; size?: number; modified?: string; thumb?: string; webViewLink?: string; at: number }
+export interface Saved { key: string; name: string; mime: string; size?: number; modified?: string; thumb?: string; at: number }
 
 const FAV = 'lib.favorites', REC = 'lib.recents', PROG = 'lib.progress';
 
-export const getFavorites = () => readJSON<Saved[]>(FAV, []);
+/** Solo referencias que la app sabe abrir (research:/local:); descarta las de orígenes antiguos. */
+const valid = (list: Saved[]) => list.filter((s) => /^(research|local):./.test(s.key));
+export const getFavorites = () => valid(readJSON<Saved[]>(FAV, []));
 export const isFavorite = (key: string) => getFavorites().some((f) => f.key === key);
 export function toggleFavorite(s: Omit<Saved, 'at'>) {
   const list = getFavorites();
   writeJSON(FAV, list.some((f) => f.key === s.key) ? list.filter((f) => f.key !== s.key) : [{ ...s, at: Date.now() }, ...list]);
 }
 
-export const getRecents = () => readJSON<Saved[]>(REC, []);
+export const getRecents = () => valid(readJSON<Saved[]>(REC, []));
 export function pushRecent(s: Omit<Saved, 'at'>) {
   writeJSON(REC, [{ ...s, at: Date.now() }, ...getRecents().filter((r) => r.key !== s.key)].slice(0, 50));
 }

@@ -1,6 +1,4 @@
-// Convierte una referencia de la URL (research:/drive:/local:) en algo que el visor puede mostrar.
-import { driveFetch, getToken } from './google';
-import { getMeta } from './drive';
+// Convierte una referencia de la URL (research:/local:) en algo que el visor puede mostrar.
 import { getLocalFile } from './local';
 import { fileNameOf, getArticle, pickLang } from './research';
 import { kindOf, refString, type FileRef, type ViewerKind } from './types';
@@ -13,16 +11,15 @@ export interface ViewFile {
   kind: ViewerKind;
   size?: number;
   thumb?: string;
-  webViewLink?: string;
-  /** URL pública (artículos): PDF.js la lee por rangos. */
+  /** URL pública (artículos), también disponible sin conexión gracias al service worker. */
   url?: string;
-  /** Contenido descargado (Drive/local). */
+  /** Contenido leído en el navegador (carpeta local). */
   load?: () => Promise<Blob>;
 }
 
 export class NeedsLocalFolder extends Error {}
 
-export async function resolveRef(ref: FileRef, lang: string): Promise<ViewFile> {
+export async function resolveRef(ref: FileRef): Promise<ViewFile> {
   const key = refString(ref);
   if (ref.origin === 'research') {
     const a = await getArticle(ref.id);
@@ -31,15 +28,6 @@ export async function resolveRef(ref: FileRef, lang: string): Promise<ViewFile> 
     if (!a || !url) throw new Error('not found');
     return { key, title: `${pickLang(a.title, l)} (${l.toUpperCase()})`, name: fileNameOf(url), mime: 'application/pdf', kind: 'pdf', url, thumb: a.covers?.[l] };
   }
-  if (ref.origin === 'drive') {
-    await getToken();
-    const e = await getMeta(ref.id);
-    return {
-      key, title: e.name, name: e.name, mime: e.mime, kind: kindOf(e), size: e.size, thumb: e.thumb, webViewLink: e.webViewLink,
-      load: () => driveFetch(`/files/${encodeURIComponent(ref.id)}?alt=media&supportsAllDrives=true`).then((r) => r.blob()),
-    };
-  }
-  void lang;
   const f = await getLocalFile(ref.id);
   if (!f) throw new NeedsLocalFolder();
   return { key, title: f.entry.name, name: f.entry.name, mime: f.entry.mime, kind: kindOf(f.entry), size: f.entry.size, load: async () => f.file };

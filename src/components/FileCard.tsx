@@ -8,7 +8,7 @@ export function Thumb({ e, className = '' }: { e: Pick<Entry, 'name' | 'thumb' |
   return (
     <div className={`flex items-center justify-center overflow-hidden bg-slate-100 dark:bg-slate-800 ${className}`}>
       {e.thumb && !failed
-        ? <img src={e.thumb} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} className="h-full w-full object-cover object-top" />
+        ? <img src={e.thumb} alt="" loading="lazy" onError={() => setFailed(true)} className="h-full w-full object-cover object-top" />
         : <span className="text-xs font-semibold text-slate-500 dark:text-slate-400" aria-hidden>{ext}</span>}
     </div>
   );
@@ -63,7 +63,7 @@ export function FileCard({ e, onOpen, actions, favorite, context }: CardProps) {
       <div className="flex items-start gap-1 p-2">
         <div className="min-w-0 flex-1">
           <p className="line-clamp-2 break-words font-serif text-sm font-semibold leading-snug" title={e.name}>{favorite ? '★ ' : ''}{e.name}</p>
-          <p className="truncate text-xs text-slate-600 dark:text-slate-400">{e.isFolder ? '' : `${formatSize(e.size)} · `}{date(e.modified)}</p>
+          <p className="truncate text-xs text-slate-600 dark:text-slate-400">{[e.isFolder || !e.size ? '' : formatSize(e.size), date(e.modified)].filter(Boolean).join(' · ')}</p>
           {context && <p className="truncate text-xs text-slate-500">{context}</p>}
         </div>
         <ActionMenu actions={actions} label={`${t.actions}: ${e.name}`} />
@@ -81,7 +81,7 @@ export function FileRow({ e, onOpen, actions, favorite, context }: CardProps) {
         <button className="text-left font-serif font-semibold hover:underline" onClick={onOpen} aria-label={`${t.open}: ${e.name}`}>{favorite ? '★ ' : ''}{e.name}</button>
         {context && <div className="text-xs text-slate-500">{context}</div>}
       </td>
-      <td className="hidden p-2 text-sm text-slate-600 dark:text-slate-400 sm:table-cell">{e.isFolder ? '—' : e.mime.split('/').pop()?.replace('vnd.google-apps.', '')}</td>
+      <td className="hidden p-2 text-sm text-slate-600 dark:text-slate-400 sm:table-cell">{e.isFolder ? '—' : e.mime.split('/').pop()}</td>
       <td className="hidden p-2 text-sm md:table-cell">{date(e.modified)}</td>
       <td className="p-2 text-sm tabular-nums">{e.isFolder ? '' : formatSize(e.size)}</td>
       <td className="p-2"><ActionMenu actions={actions} label={`${t.actions}: ${e.name}`} /></td>
