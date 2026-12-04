@@ -1,14 +1,12 @@
 {
   "name": "biblioteca-de-marcus",
   "version": "1.0.0",
-  "description": "",
+  "description": "Biblioteca de Marcus: sitio estático con artículos públicos y biblioteca privada desde Google Drive",
   "scripts": {
     "dev": "vite",
     "build": "tsc -p tsconfig.json --noEmit && vite build",
-    "preview": "vite preview",
-    "emulators": "firebase emulators:start --project demo-biblioteca",
-    "test:rules": "firebase emulators:exec --project demo-biblioteca --only firestore,storage \"vitest run tests/rules.test.ts\"",
-    "seed": "tsx scripts/seed-articles.ts"
+    "preview": "vite preview --port 4173",
+    "test": "node tests/e2e.mjs"
   },
   "repository": {
     "type": "git",
@@ -22,7 +20,6 @@
   "homepage": "https://github.com/MarcusPicazo/FISICAWEB#readme",
   "dependencies": {
     "dompurify": "^3.5.1",
-    "firebase": "^13.4.0",
     "marked": "^18.4.0",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
@@ -30,20 +27,15 @@
     "react-router-dom": "^7.18.7"
   },
   "devDependencies": {
-    "@firebase/rules-unit-testing": "^5.0.2",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "autoprefixer": "^10.7.1",
-    "firebase-admin": "^14.5.1",
-    "firebase-tools": "^15.38.1",
     "playwright": "^1.65.2",
     "postcss": "^8.5.34",
     "tailwindcss": "^3.4.19",
-    "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "vite": "^8.4.1",
-    "vitest": "^5.1.2"
+    "vite": "^8.4.1"
   },
   "private": true,
   "type": "module"
