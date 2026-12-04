@@ -68,9 +68,10 @@ export default function ViewerPage() {
     p.delete('der'); p.delete('pd');
     setActive('left');
   });
+  const lastRight = useRef('');
   const toggleSplit = useCallback(() => {
-    if (params.has('der')) close('right');
-    else { update((p) => p.set('der', '')); setActive('right'); }
+    if (params.has('der')) { lastRight.current = params.get('der') || ''; close('right'); }
+    else { initialPages.current.right = null; update((p) => p.set('der', lastRight.current)); setActive('right'); }
   }, [params]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Atajos de teclado

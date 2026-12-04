@@ -247,7 +247,8 @@ const PageView = memo(function PageView({ pdf, index, scale, top, size, onSize, 
       onSize(index, { w: vp1.width, h: vp1.height });
       const vp = p.getViewport({ scale });
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const c = canvasRef.current!;
+      const c = canvasRef.current;
+      if (!c) return;
       c.width = Math.floor(vp.width * dpr); c.height = Math.floor(vp.height * dpr);
       c.style.width = `${vp.width}px`; c.style.height = `${vp.height}px`;
       task = p.render({ canvas: c, canvasContext: c.getContext('2d')!, viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined });
@@ -309,7 +310,7 @@ function LazyThumb({ pdf, n }: { pdf: PDFDocumentProxy; n: number }) {
   useEffect(() => {
     const c = ref.current!; let task: any; let done = false;
     const io = new IntersectionObserver(async ([e]) => {
-      if (!e.isIntersecting || done) return;
+      if (!e.isIntersecting || done || !c) return;
       done = true; io.disconnect();
       const p = await pdf.getPage(n);
       const vp = p.getViewport({ scale: 220 / p.getViewport({ scale: 1 }).width });

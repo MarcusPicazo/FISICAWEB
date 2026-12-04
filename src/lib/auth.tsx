@@ -1,6 +1,13 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
-import { ADMIN_EMAIL, auth, googleProvider } from './firebase';
+import { GoogleAuthProvider, onAuthStateChanged, signInWithCredential, signInWithPopup, signOut, type User } from 'firebase/auth';
+import { ADMIN_EMAIL, auth, googleProvider, useEmulators } from './firebase';
+
+// Solo con el Emulator Suite: permite a las pruebas automáticas iniciar sesión sin ventana emergente.
+if (useEmulators) {
+  (window as any).__testSignIn = (email: string) => signInWithCredential(auth, GoogleAuthProvider.credential(
+    JSON.stringify({ sub: email.replace(/\W/g, ''), email, email_verified: true }),
+  ));
+}
 
 interface AuthState { user: User | null; isAdmin: boolean; ready: boolean; signIn: () => Promise<void>; signOut: () => Promise<void>; }
 const Ctx = createContext<AuthState>({ user: null, isAdmin: false, ready: false, signIn: async () => {}, signOut: async () => {} });
