@@ -4,6 +4,7 @@ import { useI18n } from '../i18n';
 import { Panel } from './Panel';
 import { FilePicker } from './FilePicker';
 import type { ViewerApi } from './PdfViewer';
+import { OfflineBadge } from '../components/Pwa';
 
 type Side = 'left' | 'right';
 const KEYS = { left: ['izq', 'pi'], right: ['der', 'pd'] } as const;
@@ -122,6 +123,7 @@ export default function ViewerPage() {
       <div role="toolbar" aria-label={t.viewer} className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-3 py-1.5 dark:border-slate-700">
         <Link to={/local:/.test(params.toString().replace(/%3A/gi, ':')) ? '/biblioteca' : '/'} className="btn-ghost">← {t.back}</Link>
         <span className="font-serif text-lg">{t.appName}</span>
+        <OfflineBadge />
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <button className="btn" aria-pressed={split} onClick={toggleSplit} title={t.splitToggle}>◫ <span className="hidden sm:inline">{t.splitToggle}</span></button>
           {split && <>
