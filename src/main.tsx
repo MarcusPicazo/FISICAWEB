@@ -10,6 +10,7 @@ registerServiceWorker();
 
 const LibraryPage = lazy(() => import('./pages/LibraryPage'));
 const ViewerPage = lazy(() => import('./viewer/ViewerPage'));
+const ClassPage = lazy(() => import('./pages/ClassPage'));
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -20,6 +21,7 @@ createRoot(document.getElementById('root')!).render(
             <Route path="/" element={<HomePage />} />
             <Route path="/biblioteca" element={<LibraryPage />} />
             <Route path="/ver" element={<ViewerPage />} />
+            <Route path="/clase" element={<ClassPage />} />
             <Route path="*" element={<HomePage />} />
           </Routes>
         </Suspense>
